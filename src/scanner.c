@@ -1,0 +1,457 @@
+/**
+ * Project : IFJ26 language compiler
+ *
+ * @brief Implementation of lexical analysis
+ * @author Sava Rakic (xrakic00)
+ */
+
+#include "scanner.h"
+#include "dynamic_string.h"
+#include "error.h"
+#include <ctype.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int indent = 0;
+static bool tab_in_indent = false;
+static bool first_on_line = true;
+static bool line_empty = true;
+
+/* Taken from previous version (IFJ25), modified: keywords of IFJ26 */
+static const struct {
+    const char *word;
+    token_type tok_type;
+} keywords[] = {
+    {"def", TOKEN_DEF},
+    {"do", TOKEN_DO},
+    {"Double", TOKEN_DOUBLE_TYPE},
+    {"else", TOKEN_ELSE},
+    {"if", TOKEN_IF},
+    {"import", TOKEN_IMPORT},
+    {"Int", TOKEN_INT_TYPE},
+    {"return", TOKEN_RETURN},
+    {"String", TOKEN_STRING_TYPE},
+    {"then", TOKEN_THEN},
+    {"Unit", TOKEN_UNIT_TYPE},
+    {"val", TOKEN_VAL},
+    {"var", TOKEN_VAR},
+    {"while", TOKEN_WHILE},
+    {NULL, TOKEN_IDENTIFIER}
+};
+
+static void read_line_indent(void) {
+    int c = getchar();
+    indent = 0;
+    tab_in_indent = false;
+    first_on_line = true;
+    while (c == ' ' || c == '\t') {
+        if (c == ' ')
+            indent++;
+        else
+            tab_in_indent = true;
+        c = getchar();
+    }
+    ungetc(c, stdin);
+}
+
+/* Taken from previous version (IFJ25), modified: no parameter */
+void init_scanner(void) {
+    read_line_indent();
+}
+
+/* Taken from previous version (IFJ25) without changes */
+static token_type is_keyword(const char *str) {
+    for (int i = 0; keywords[i].word != NULL; i++) {
+        if (strcmp(str, keywords[i].word) == 0) {
+            return keywords[i].tok_type;
+        }
+    }
+    return TOKEN_IDENTIFIER;
+}
+
+/* Taken from previous version (IFJ25), modified: fixed nesting of comments */
+static int skip_block_comment(void) {
+    int nesting_level = 1;
+    int c = getchar();
+    while (nesting_level > 0) {
+        if (c == EOF)
+            return LEX_ERROR;
+        if (c == '/') {
+            c = getchar();
+            if (c == '*') {
+                nesting_level++;
+                c = getchar();
+            }
+        } else if (c == '*') {
+            c = getchar();
+            if (c == '/') {
+                nesting_level--;
+                if (nesting_level > 0)
+                    c = getchar();
+            }
+        } else {
+            c = getchar();
+        }
+    }
+    return OK;
+}
+
+/* Taken from previous version (IFJ25), modified: escape sequences of IFJ26, no length limit */
+static int read_string(token *tok) {
+    dynamic_string ds;
+    if (!ds_init(&ds))
+        return INT_ERROR;
+
+    int c = getchar();
+    while (c != '"') {
+        if (c == EOF || c == '\n') {
+            ds_free(&ds);
+            return LEX_ERROR;
+        }
+        if (c == '\\') {
+            c = getchar();
+            switch (c) {
+            case 'n':
+                c = '\n';
+                break;
+            case 'r':
+                c = '\r';
+                break;
+            case 't':
+                c = '\t';
+                break;
+            case '"':
+            case '\\':
+                break;
+            default:
+                ds_free(&ds);
+                return LEX_ERROR;
+            }
+        }
+        if (!ds_append_char(&ds, c)) {
+            ds_free(&ds);
+            return INT_ERROR;
+        }
+        c = getchar();
+    }
+
+    tok->type = TOKEN_STRING_LITERAL;
+    tok->value.str_val = ds.str;
+    return OK;
+}
+
+/* Taken from previous version (IFJ25), modified: no joining of "Ifj . name", no global identifiers, no length limit */
+static int read_identifier(token *tok, int c) {
+    dynamic_string ds;
+    if (!ds_init(&ds))
+        return INT_ERROR;
+
+    while (isalnum(c) || c == '_') {
+        if (!ds_append_char(&ds, c)) {
+            ds_free(&ds);
+            return INT_ERROR;
+        }
+        c = getchar();
+    }
+    ungetc(c, stdin);
+
+    if (strcmp(ds.str, "_") == 0) {
+        ds_free(&ds);
+        return LEX_ERROR;
+    }
+
+    tok->type = is_keyword(ds.str);
+    if (tok->type == TOKEN_IDENTIFIER)
+        tok->value.str_val = ds.str;
+    else
+        ds_free(&ds);
+    return OK;
+}
+
+static int read_digits(dynamic_string *ds, int *c) {
+    if (!isdigit(*c))
+        return LEX_ERROR;
+    while (isdigit(*c)) {
+        if (!ds_append_char(ds, *c))
+            return INT_ERROR;
+        *c = getchar();
+    }
+    return OK;
+}
+
+/* Taken from previous version (IFJ25), modified: no hexadecimal literals, no length limit */
+static int read_number(token *tok, int c) {
+    dynamic_string ds;
+    if (!ds_init(&ds))
+        return INT_ERROR;
+    bool is_float = false;
+
+    int res = read_digits(&ds, &c);
+    if (res == OK && c == '.') {
+        is_float = true;
+        if (!ds_append_char(&ds, c))
+            res = INT_ERROR;
+        c = getchar();
+        if (res == OK)
+            res = read_digits(&ds, &c);
+    }
+    if (res == OK && (c == 'e' || c == 'E')) {
+        is_float = true;
+        if (!ds_append_char(&ds, c))
+            res = INT_ERROR;
+        c = getchar();
+        if (res == OK && (c == '+' || c == '-')) {
+            if (!ds_append_char(&ds, c))
+                res = INT_ERROR;
+            c = getchar();
+        }
+        if (res == OK)
+            res = read_digits(&ds, &c);
+    }
+    if (res == OK && (isalnum(c) || c == '_'))
+        res = LEX_ERROR;
+    if (res == OK && !is_float && ds.str[0] == '0' && ds.length > 1)
+        res = LEX_ERROR;
+    if (res != OK) {
+        ds_free(&ds);
+        return res;
+    }
+    ungetc(c, stdin);
+
+    if (is_float) {
+        tok->type = TOKEN_FLOAT_LITERAL;
+        tok->value.float_val = strtod(ds.str, NULL);
+    } else {
+        tok->type = TOKEN_INT_LITERAL;
+        tok->value.int_val = strtoll(ds.str, NULL, 10);
+    }
+    ds_free(&ds);
+    return OK;
+}
+
+static int read_annotation(token *tok) {
+    const char *main_word = "main";
+    for (int i = 0; main_word[i] != '\0'; i++) {
+        if (getchar() != main_word[i])
+            return LEX_ERROR;
+    }
+    int c = getchar();
+    if (isalnum(c) || c == '_')
+        return LEX_ERROR;
+    ungetc(c, stdin);
+    tok->type = TOKEN_AT_MAIN;
+    return OK;
+}
+
+/* Taken from previous version (IFJ25), modified: operators of IFJ26 */
+static int read_operator(token *tok, int c) {
+    int next;
+    switch (c) {
+    case '+':
+        tok->type = TOKEN_PLUS;
+        break;
+    case '-':
+        tok->type = TOKEN_MINUS;
+        break;
+    case '*':
+        tok->type = TOKEN_MULTIPLY;
+        break;
+    case '/':
+        tok->type = TOKEN_DIVIDE;
+        break;
+    case ':':
+        tok->type = TOKEN_COLON;
+        break;
+    case '(':
+        tok->type = TOKEN_LPAREN;
+        break;
+    case ')':
+        tok->type = TOKEN_RPAREN;
+        break;
+    case ',':
+        tok->type = TOKEN_COMMA;
+        break;
+    case '.':
+        tok->type = TOKEN_DOT;
+        break;
+    case ';':
+        tok->type = TOKEN_SEMICOLON;
+        break;
+    case '=':
+        next = getchar();
+        if (next == '=') {
+            tok->type = TOKEN_EQ;
+        } else {
+            tok->type = TOKEN_ASSIGN;
+            ungetc(next, stdin);
+        }
+        break;
+    case '!':
+        next = getchar();
+        if (next != '=')
+            return LEX_ERROR;
+        tok->type = TOKEN_NEQ;
+        break;
+    case '<':
+        next = getchar();
+        if (next == '=') {
+            tok->type = TOKEN_LTE;
+        } else {
+            tok->type = TOKEN_LT;
+            ungetc(next, stdin);
+        }
+        break;
+    case '>':
+        next = getchar();
+        if (next == '=') {
+            tok->type = TOKEN_GTE;
+        } else {
+            tok->type = TOKEN_GT;
+            ungetc(next, stdin);
+        }
+        break;
+    default:
+        return LEX_ERROR;
+    }
+    return OK;
+}
+
+/* Taken from previous version (IFJ25), modified: EOL after non-empty lines, indentation, tab check */
+int get_next_token(token *tok) {
+    tok->value.str_val = NULL;
+    tok->indent = -1;
+
+    int c = getchar();
+    while (true) {
+        if (c == ' ' || c == '\t') {
+            c = getchar();
+            continue;
+        }
+
+        if (c == '/') {
+            int next = getchar();
+            if (next == '/') {
+                while (c != '\n' && c != EOF)
+                    c = getchar();
+                continue;
+            }
+            if (next == '*') {
+                if (skip_block_comment() != OK)
+                    return LEX_ERROR;
+                c = getchar();
+                continue;
+            }
+            ungetc(next, stdin);
+        }
+
+        if (c == '\n') {
+            read_line_indent();
+            if (!line_empty) {
+                line_empty = true;
+                tok->type = TOKEN_EOL;
+                return OK;
+            }
+            c = getchar();
+            continue;
+        }
+
+        if (c == EOF) {
+            if (!line_empty) {
+                line_empty = true;
+                tok->type = TOKEN_EOL;
+            } else {
+                tok->type = TOKEN_EOF;
+            }
+            return OK;
+        }
+
+        break;
+    }
+
+    if (first_on_line) {
+        if (tab_in_indent)
+            return LEX_ERROR;
+        tok->indent = indent;
+        first_on_line = false;
+    }
+    line_empty = false;
+
+    if (c == '"')
+        return read_string(tok);
+    if (isalpha(c) || c == '_')
+        return read_identifier(tok, c);
+    if (isdigit(c))
+        return read_number(tok, c);
+    if (c == '@')
+        return read_annotation(tok);
+    return read_operator(tok, c);
+}
+
+/* Taken from previous version (IFJ25), modified: value is a union */
+void token_free(token *tok) {
+    if (tok->type == TOKEN_IDENTIFIER || tok->type == TOKEN_STRING_LITERAL) {
+        free(tok->value.str_val);
+        tok->value.str_val = NULL;
+    }
+}
+
+static const char *token_names[] = {
+    "TOKEN_DEF",
+    "TOKEN_DO",
+    "TOKEN_DOUBLE_TYPE",
+    "TOKEN_ELSE",
+    "TOKEN_IF",
+    "TOKEN_IMPORT",
+    "TOKEN_INT_TYPE",
+    "TOKEN_RETURN",
+    "TOKEN_STRING_TYPE",
+    "TOKEN_THEN",
+    "TOKEN_UNIT_TYPE",
+    "TOKEN_VAL",
+    "TOKEN_VAR",
+    "TOKEN_WHILE",
+    "TOKEN_AT_MAIN",
+    "TOKEN_IDENTIFIER",
+    "TOKEN_INT_LITERAL",
+    "TOKEN_FLOAT_LITERAL",
+    "TOKEN_STRING_LITERAL",
+    "TOKEN_PLUS",
+    "TOKEN_MINUS",
+    "TOKEN_MULTIPLY",
+    "TOKEN_DIVIDE",
+    "TOKEN_ASSIGN",
+    "TOKEN_EQ",
+    "TOKEN_NEQ",
+    "TOKEN_LT",
+    "TOKEN_GT",
+    "TOKEN_LTE",
+    "TOKEN_GTE",
+    "TOKEN_COLON",
+    "TOKEN_LPAREN",
+    "TOKEN_RPAREN",
+    "TOKEN_COMMA",
+    "TOKEN_DOT",
+    "TOKEN_SEMICOLON",
+    "TOKEN_EOL",
+    "TOKEN_EOF"
+};
+
+void print_token(const token *tok) {
+    if (tok->indent >= 0)
+        fprintf(stderr, "[%d] ", tok->indent);
+    fprintf(stderr, "%s", token_names[tok->type]);
+    if (tok->type == TOKEN_IDENTIFIER)
+        fprintf(stderr, "(%s)", tok->value.str_val);
+    else if (tok->type == TOKEN_INT_LITERAL)
+        fprintf(stderr, "(%lld)", tok->value.int_val);
+    else if (tok->type == TOKEN_FLOAT_LITERAL)
+        fprintf(stderr, "(%g)", tok->value.float_val);
+    else if (tok->type == TOKEN_STRING_LITERAL)
+        fprintf(stderr, "(\"%s\")", tok->value.str_val);
+    if (tok->type == TOKEN_EOL || tok->type == TOKEN_EOF)
+        fprintf(stderr, "\n");
+    else
+        fprintf(stderr, " ");
+}
