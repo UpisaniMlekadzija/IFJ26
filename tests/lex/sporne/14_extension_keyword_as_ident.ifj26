@@ -1,0 +1,6 @@
+// SPORNE: v zakladu 'vhodne neprijimat', ale netestuje se
+import ifj26.*
+
+@main def run(): Unit =
+  val match = 1
+  print(match)

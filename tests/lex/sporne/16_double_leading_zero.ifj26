@@ -1,0 +1,6 @@
+// SPORNE: zadani omezuje nuly jen u Int; Scala 00.5 odmitne
+import ifj26.*
+
+@main def run(): Unit =
+  val x = 00.5
+  print(x)

@@ -1,0 +1,6 @@
+// SPORNE: 1e5x - cislo hned nasledovane pismenem; 1 nebo 2
+import ifj26.*
+
+@main def run(): Unit =
+  val x = 1e5x
+  print(x)

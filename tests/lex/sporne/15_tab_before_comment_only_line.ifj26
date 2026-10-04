@@ -1,0 +1,6 @@
+// SPORNE: je radek jen s komentarem 'neprazdny'? tab na zacatku -> 1, nebo ignorovat
+import ifj26.*
+
+@main def run(): Unit =
+	// komentar
+  print(1)
