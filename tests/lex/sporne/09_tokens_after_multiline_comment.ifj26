@@ -1,0 +1,6 @@
+// SPORNE: zadani: za vicerad. komentarem nesmi byt tokeny; 1 nebo 2
+import ifj26.*
+
+@main def run(): Unit =
+  /* a
+  b */ print(1)

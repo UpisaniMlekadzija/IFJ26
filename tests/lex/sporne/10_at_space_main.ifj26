@@ -1,0 +1,5 @@
+// SPORNE: mezi @ a main nesmi byt znak; 1 nebo 2
+import ifj26.*
+
+@ main def run(): Unit =
+  print(1)

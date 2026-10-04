@@ -1,0 +1,6 @@
+// SPORNE: ve Scale platny Double; podle gramatiky IFJ26 (bez tecky i exponentu) asi ne
+import ifj26.*
+
+@main def run(): Unit =
+  val x = 2d
+  print(x)

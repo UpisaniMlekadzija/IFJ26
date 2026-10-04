@@ -1,0 +1,15 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val _a = 1
+  val a_1 = 2
+  val ifx = 3
+  val If = 4
+  val defined = 5
+  val INT = 6
+  print(_a)
+  print(a_1)
+  print(ifx)
+  print(If)
+  print(defined)
+  print(INT)

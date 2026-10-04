@@ -1,0 +1,5 @@
+// SPORNE: CR (ASCII 13) neni v zadani uveden jako bily znak
+import ifj26.*
+
+@main def run(): Unit =
+  print(1)

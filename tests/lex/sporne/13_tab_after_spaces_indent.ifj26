@@ -1,0 +1,5 @@
+// SPORNE: tab az za mezerami v odsazeni; skoro jiste 1, ale zadani rika "na zacatku radku"
+import ifj26.*
+
+@main def run(): Unit =
+  	print(1)

@@ -1,0 +1,2 @@
+*.ifj26 text eol=lf
+tests/lex/sporne/12_crlf_line_endings.ifj26 -text

@@ -1,0 +1,1 @@
+všechny testy jsou AI generované

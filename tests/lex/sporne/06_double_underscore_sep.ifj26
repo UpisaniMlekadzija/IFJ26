@@ -1,0 +1,6 @@
+// SPORNE: Scala povoluje; zadani rika 'mezi dvema cislicemi smi obsahovat podtrzitka'
+import ifj26.*
+
+@main def run(): Unit =
+  val x = 1__000
+  print(x)

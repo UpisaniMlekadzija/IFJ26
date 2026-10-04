@@ -1,0 +1,8 @@
+// komentar pred prologem
+/* blokovy
+   komentar */
+
+import ifj26.*
+
+@main def run(): Unit =
+  print(1)

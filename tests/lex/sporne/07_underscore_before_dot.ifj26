@@ -1,0 +1,6 @@
+// SPORNE: podtrzitko neni mezi dvema cislicemi -> asi 1
+import ifj26.*
+
+@main def run(): Unit =
+  val x = 1_.5
+  print(x)

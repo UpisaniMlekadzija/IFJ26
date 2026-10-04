@@ -1,0 +1,6 @@
+// SPORNE: cislo hned nasledovane identifikatorem; 1 nebo 2
+import ifj26.*
+
+@main def run(): Unit =
+  val x = 123abc
+  print(x)

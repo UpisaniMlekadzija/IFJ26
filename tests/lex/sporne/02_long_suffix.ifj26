@@ -1,0 +1,6 @@
+// SPORNE: sufix L neni podporovan; 1 nebo 2 podle toho, zda cislo nasledovane pismenem je lex. chyba
+import ifj26.*
+
+@main def run(): Unit =
+  val x = 10L
+  print(x)

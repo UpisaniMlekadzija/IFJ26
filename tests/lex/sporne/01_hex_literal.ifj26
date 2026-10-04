@@ -1,0 +1,6 @@
+// SPORNE: IFJ26 hex nepodporuje; 0 + identifikator x1F -> 2, nebo lexer odmitne cislo hned nasledovane pismenem -> 1
+import ifj26.*
+
+@main def run(): Unit =
+  val x = 0x1F
+  print(x)

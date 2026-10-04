@@ -1,0 +1,6 @@
+// SPORNE: sufixy f/F nejsou podporovany; 1 nebo 2
+import ifj26.*
+
+@main def run(): Unit =
+  val x = 1.5f
+  print(x)

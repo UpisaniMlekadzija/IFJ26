@@ -1,0 +1,6 @@
+// SPORNE: gramatika vyzaduje desetinnou cast; 1, nebo INT + tecka -> 2
+import ifj26.*
+
+@main def run(): Unit =
+  val x = 1.
+  print(x)

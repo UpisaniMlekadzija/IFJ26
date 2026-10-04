@@ -1,0 +1,6 @@
+// SPORNE: samotne _ neni identifikator; 1 nebo 2
+import ifj26.*
+
+@main def run(): Unit =
+  val _ = 5
+  print(1)
