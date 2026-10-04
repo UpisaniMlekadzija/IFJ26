@@ -18,6 +18,7 @@ static int indent = 0;
 static bool tab_in_indent = false;
 static bool first_on_line = true;
 static bool line_empty = true;
+static bool dot_after_number = false;
 
 /* Taken from previous version (IFJ25), modified: keywords of IFJ26 */
 static const struct {
@@ -177,6 +178,11 @@ static int read_digits(dynamic_string *ds, int *c) {
         if (!ds_append_char(ds, *c))
             return INT_ERROR;
         *c = getchar();
+        while (*c == '_') {
+            *c = getchar();
+            if (*c != '_' && !isdigit(*c))
+                return LEX_ERROR;
+        }
     }
     return OK;
 }
@@ -187,15 +193,23 @@ static int read_number(token *tok, int c) {
     if (!ds_init(&ds))
         return INT_ERROR;
     bool is_float = false;
+    int res = OK;
 
-    int res = read_digits(&ds, &c);
+    if (c != '.')
+        res = read_digits(&ds, &c);
     if (res == OK && c == '.') {
-        is_float = true;
-        if (!ds_append_char(&ds, c))
-            res = INT_ERROR;
-        c = getchar();
-        if (res == OK)
-            res = read_digits(&ds, &c);
+        int next = getchar();
+        ungetc(next, stdin);
+        if (isdigit(next)) {
+            is_float = true;
+            if (!ds_append_char(&ds, c))
+                res = INT_ERROR;
+            c = getchar();
+            if (res == OK)
+                res = read_digits(&ds, &c);
+        } else {
+            dot_after_number = true;
+        }
     }
     if (res == OK && (c == 'e' || c == 'E')) {
         is_float = true;
@@ -210,6 +224,8 @@ static int read_number(token *tok, int c) {
         if (res == OK)
             res = read_digits(&ds, &c);
     }
+    if (res == OK && is_float && (c == 'd' || c == 'D'))
+        c = getchar();
     if (res == OK && (isalnum(c) || c == '_'))
         res = LEX_ERROR;
     if (res == OK && !is_float && ds.str[0] == '0' && ds.length > 1)
@@ -218,7 +234,8 @@ static int read_number(token *tok, int c) {
         ds_free(&ds);
         return res;
     }
-    ungetc(c, stdin);
+    if (!dot_after_number)
+        ungetc(c, stdin);
 
     if (is_float) {
         tok->type = TOKEN_FLOAT_LITERAL;
@@ -323,6 +340,12 @@ int get_next_token(token *tok) {
     tok->value.str_val = NULL;
     tok->indent = -1;
 
+    if (dot_after_number) {
+        dot_after_number = false;
+        tok->type = TOKEN_DOT;
+        return OK;
+    }
+
     int c = getchar();
     while (true) {
         if (c == ' ' || c == '\t') {
@@ -384,6 +407,12 @@ int get_next_token(token *tok) {
         return read_identifier(tok, c);
     if (isdigit(c))
         return read_number(tok, c);
+    if (c == '.') {
+        int next = getchar();
+        ungetc(next, stdin);
+        if (isdigit(next))
+            return read_number(tok, c);
+    }
     if (c == '@')
         return read_annotation(tok);
     return read_operator(tok, c);
