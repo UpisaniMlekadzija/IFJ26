@@ -99,13 +99,63 @@ static int skip_block_comment(void) {
     return OK;
 }
 
+/* Taken from previous version (IFJ25), modified:fixed skipping of characters, closing quotes etc. */
+static int read_multiline_string(token *tok){
+    dynamic_string ds;
+    if (!ds_init(&ds))
+        return INT_ERROR;
+    int c= getchar();
+    while(true) {
+        int cnt =0;
+        while(c =='"'){
+            cnt++;
+            c = getchar();
+        }
+        if(cnt >= 3){
+            for (int i = 0; i < cnt-3; i++){
+                if (!ds_append_char(&ds,'"')) {
+                    ds_free(&ds);
+                    return INT_ERROR;
+                }
+            }
+            ungetc(c, stdin);
+            tok->type = TOKEN_STRING_LITERAL;
+            tok->value.str_val =ds.str;
+            return OK;
+        }
+        for(int i= 0;i< cnt;i++){
+            if(!ds_append_char(&ds, '"')){
+                ds_free(&ds);
+                return INT_ERROR;
+            }
+        }
+        if(c== EOF) {
+            ds_free(&ds);
+            return LEX_ERROR;
+        }
+        if(!ds_append_char(&ds,c)){
+            ds_free(&ds);
+            return INT_ERROR;
+        }
+        c = getchar();
+    }
+}
+
 /* Taken from previous version (IFJ25), modified: escape sequences of IFJ26, no length limit */
 static int read_string(token *tok) {
+    int c = getchar();
+    if (c == '"') {
+        c = getchar();
+        if (c == '"')
+            return read_multiline_string(tok);
+        ungetc(c, stdin);
+        c = '"';
+    }
+
     dynamic_string ds;
     if (!ds_init(&ds))
         return INT_ERROR;
 
-    int c = getchar();
     while (c != '"') {
         if (c == EOF || c == '\n') {
             ds_free(&ds);
