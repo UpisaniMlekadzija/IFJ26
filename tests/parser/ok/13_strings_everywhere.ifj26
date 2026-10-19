@@ -1,0 +1,13 @@
+import ifj26.*
+
+def p(s: String): Unit = print(s)
+
+@main def run(): Unit =
+  val s = "x"
+  var t: String = "y"
+  t = "z" + s
+  p("lit")
+  p(s)
+  print("""vice
+radku""")
+  val e = ""

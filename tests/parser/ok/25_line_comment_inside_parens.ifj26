@@ -1,0 +1,7 @@
+import ifj26.*
+
+@main def run(): Unit =
+  foo(1, // komentar uvnitr zavorek
+      2)
+
+def foo(a: Int, b: Int): Unit = print(a)

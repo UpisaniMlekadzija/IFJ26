@@ -1,0 +1,9 @@
+import ifj26.*
+
+def sq(x: Int): Int = x * x
+def hello(): Unit = print("ahoj")
+
+@main def run(): Unit =
+  hello()
+  val r = sq(3)
+  print(r)

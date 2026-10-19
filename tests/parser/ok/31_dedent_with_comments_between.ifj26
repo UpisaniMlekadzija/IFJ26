@@ -1,0 +1,13 @@
+import ifj26.*
+
+@main def run(): Unit =
+  var i = 0
+  while i < 1 do
+    if i == 0 then
+      i = 1
+    else
+      i = 2
+// komentar na zacatku
+      // komentar s odsazenim
+
+  print(i)
