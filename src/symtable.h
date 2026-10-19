@@ -17,7 +17,8 @@ typedef enum
     DOUBLE,
     STRING,
     UNIT,
-    BOOL //for BOOLTHEN ext
+    BOOL, //for BOOLTHEN ext
+    UNKNOWN // type not inferred yet (e.g. call of a function defined later)
 } data_type;
 
 // type of identifier
