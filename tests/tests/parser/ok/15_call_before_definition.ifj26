@@ -1,0 +1,7 @@
+import ifj26.*
+
+@main def run(): Unit =
+  later(1)
+
+def later(x: Int): Unit =
+  print(x)
