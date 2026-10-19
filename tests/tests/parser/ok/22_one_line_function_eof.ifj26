@@ -1,5 +1,0 @@
-import ifj26.*
-
-@main def run(): Unit = print(1)
-
-def g(a: Int): Int = a

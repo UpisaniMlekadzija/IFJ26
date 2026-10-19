@@ -1,5 +1,0 @@
-import ifj26.*
-
-@main def run(): Unit =
-  val y = 1
-  val x = * y

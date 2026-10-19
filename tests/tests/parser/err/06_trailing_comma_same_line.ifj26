@@ -1,6 +1,0 @@
-import ifj26.*
-
-@main def run(): Unit =
-  foo(1,)
-
-def foo(a: Int): Unit = print(a)

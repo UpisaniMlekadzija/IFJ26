@@ -1,7 +1,0 @@
-import ifj26.*
-
-@main
-// komentar mezi anotaci a def
-
-def run(): Unit =
-  print(1)
