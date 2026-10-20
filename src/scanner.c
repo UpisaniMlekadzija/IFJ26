@@ -19,6 +19,7 @@ static bool tab_in_indent = false;
 static bool first_on_line = true;
 static bool line_empty = true;
 static bool dot_after_number = false;
+static bool line_must_end = false;
 
 /* Taken from previous version (IFJ25), modified: keywords of IFJ26 */
 static const struct {
@@ -72,13 +73,16 @@ static token_type is_keyword(const char *str) {
     return TOKEN_IDENTIFIER;
 }
 
-/* Taken from previous version (IFJ25), modified: fixed nesting of comments */
-static int skip_block_comment(void) {
+/* Taken from previous version (IFJ25), modified: fixed nesting of comments, reports newline */
+static int skip_block_comment(bool *has_newline) {
     int nesting_level = 1;
     int c = getchar();
+    *has_newline = false;
     while (nesting_level > 0) {
         if (c == EOF)
             return LEX_ERROR;
+        if (c == '\n')
+            *has_newline = true;
         if (c == '/') {
             c = getchar();
             if (c == '*') {
@@ -411,8 +415,17 @@ int get_next_token(token *tok) {
                 continue;
             }
             if (next == '*') {
-                if (skip_block_comment() != OK)
+                bool has_newline;
+                if (skip_block_comment(&has_newline) != OK)
                     return LEX_ERROR;
+                if (has_newline) {
+                    line_must_end = true;
+                    if (!line_empty) {
+                        line_empty = true;
+                        tok->type = TOKEN_EOL;
+                        return OK;
+                    }
+                }
                 c = getchar();
                 continue;
             }
@@ -420,6 +433,7 @@ int get_next_token(token *tok) {
         }
 
         if (c == '\n') {
+            line_must_end = false;
             read_line_indent();
             if (!line_empty) {
                 line_empty = true;
@@ -431,6 +445,7 @@ int get_next_token(token *tok) {
         }
 
         if (c == EOF) {
+            line_must_end = false;
             if (!line_empty) {
                 line_empty = true;
                 tok->type = TOKEN_EOL;
@@ -443,6 +458,8 @@ int get_next_token(token *tok) {
         break;
     }
 
+    if (line_must_end)
+        return LEX_ERROR;
     if (first_on_line) {
         if (tab_in_indent)
             return LEX_ERROR;
