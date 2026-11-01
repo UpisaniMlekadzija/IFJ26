@@ -531,7 +531,9 @@ static const char *token_names[] = {
     "TOKEN_DOT",
     "TOKEN_SEMICOLON",
     "TOKEN_EOL",
-    "TOKEN_EOF"
+    "TOKEN_EOF",
+    "TOKEN_INDENT",
+    "TOKEN_DEDENT"
 };
 
 void print_token(const token *tok) {
