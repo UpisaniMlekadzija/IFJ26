@@ -1,0 +1,19 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val s = "Hello"
+  val t = s + ", IFJ"
+  print(t)
+  print("\n")
+  val n = strLength(t)
+  print(n)
+  print("\n")
+  val u = subStr(t, 7, 10)
+  print(u)
+  print("\n")
+  val o = ord(s, 1)
+  print(o)
+  print("\n")
+  val c = chr(65)
+  print(c)
+  print("\n")
