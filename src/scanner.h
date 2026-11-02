@@ -48,6 +48,8 @@ typedef enum {
     TOKEN_SEMICOLON,
     TOKEN_EOL,
     TOKEN_EOF,
+    TOKEN_INDENT,
+    TOKEN_DEDENT,
 } token_type;
 
 typedef union {
