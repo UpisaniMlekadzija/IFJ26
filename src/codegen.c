@@ -9,13 +9,84 @@
 #include "codegen.h"
 #include "dynamic_string.h"
 #include "error.h"
+#include "vector.h"
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 
-static dynamic_string code;      // vygenerovany kod funkci
+static dynamic_string code;      // hotove funkce
+static dynamic_string body;      // telo prave generovane funkce
 static char *main_name = NULL;   // funkce s anotaci @main
+static char *func_name = NULL;   // prave generovana funkce
+static bool func_returns_unit = false;
+static bool in_function = false;
 static bool initialized = false;
+static int label_counter = 0;    // unikatni navesti if/while
+
+static vector_t locals;          // char *: promenne funkce (DEFVAR v prologu)
+static vector_t params;          // char *: parametry v poradi (ukazuji do locals)
+
+/* ---------------------------------------------------------------------------
+ * Vestavene funkce
+ * ------------------------------------------------------------------------- */
+
+typedef enum {
+    BI_PRINT,
+    BI_READ_LINE,
+    BI_READ_INT,
+    BI_READ_DOUBLE,
+    BI_TO_STR,
+    BI_TO_INT,
+    BI_STR_LENGTH,
+    BI_SUB_STR,
+    BI_ORD,
+    BI_CHR,
+    BI_COUNT
+} builtin_id;
+
+static const char *builtin_names[BI_COUNT] = {
+    "print", "readLine", "readInt", "readDouble", "toStr",
+    "toInt", "strLength", "subStr", "ord", "chr"
+};
+
+// Kod vestavenych funkci; stejna konvence jako uzivatelske funkce.
+// TODO: doplnit ostatni (NULL zatim nic nevygeneruje)
+static const char *builtin_code[BI_COUNT] = {
+    [BI_PRINT] =
+        "LABEL $bi$print\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@v\n"
+        "DEFVAR LF@t\n"
+        "POPS LF@v\n"
+        "TYPE LF@t LF@v\n"
+        "JUMPIFNEQ $bi$print$val LF@t string@nil\n"
+        "WRITE string@()\n"
+        "JUMP $bi$print$end\n"
+        "LABEL $bi$print$val\n"
+        "WRITE LF@v\n"
+        "LABEL $bi$print$end\n"
+        "PUSHS nil@nil\n"
+        "POPFRAME\n"
+        "RETURN\n",
+
+    [BI_READ_INT] =
+        "LABEL $bi$readInt\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@v\n"
+        "DEFVAR LF@t\n"
+        "READ LF@v int\n"
+        "TYPE LF@t LF@v\n"
+        "JUMPIFNEQ $bi$readInt$ok LF@t string@nil\n"
+        "MOVE LF@v int@0\n"
+        "LABEL $bi$readInt$ok\n"
+        "PUSHS LF@v\n"
+        "POPFRAME\n"
+        "RETURN\n",
+};
+
+static bool builtin_used[BI_COUNT];
 
 /* ---------------------------------------------------------------------------
  * Pomocne funkce
@@ -29,6 +100,14 @@ static bool append_str(dynamic_string *ds, const char *str) {
     return true;
 }
 
+static char *str_dup(const char *s) {
+    char *copy = malloc(strlen(s) + 1);
+    if (copy != NULL)
+        strcpy(copy, s);
+    return copy;
+}
+
+// Prida jeden radek (instrukci) do tela funkce, mimo funkci do hlavniho kodu
 static int emit(const char *fmt, ...) {
     va_list args;
     va_start(args, fmt);
@@ -44,9 +123,42 @@ static int emit(const char *fmt, ...) {
     vsnprintf(line, (size_t)len + 1, fmt, args);
     va_end(args);
 
-    bool ok = append_str(&code, line) && ds_append_char(&code, '\n');
+    dynamic_string *target = in_function ? &body : &code;
+    bool ok = append_str(target, line) && ds_append_char(target, '\n');
     free(line);
     return ok ? OK : INT_ERROR;
+}
+
+#define TRY(call) do { int res_ = (call); if (res_ != OK) return res_; } while (0)
+
+static void free_str_item(void *item) {
+    free(*(char **)item);
+}
+
+// Zaregistruje promennou funkce (kazde jmeno jen jednou)
+static int declare_local(const char *name, char **stored) {
+    for (size_t i = 0; i < vector_size(&locals); i++) {
+        *stored = *VECTOR_AT_AS(&locals, i, char *);
+        if (strcmp(*stored, name) == 0)
+            return OK;
+    }
+    *stored = str_dup(name);
+    if (*stored == NULL || !vector_push(&locals, stored)) {
+        free(*stored);
+        return INT_ERROR;
+    }
+    return OK;
+}
+
+// Uvolni stav prave generovane funkce
+static void function_state_free(void) {
+    vector_free_with(&locals, free_str_item);
+    vector_free(&params);
+    if (in_function)
+        ds_free(&body);
+    free(func_name);
+    func_name = NULL;
+    in_function = false;
 }
 
 /* ---------------------------------------------------------------------------
@@ -57,23 +169,39 @@ int cg_init(void) {
     if (!ds_init(&code))
         return INT_ERROR;
     main_name = NULL;
+    func_name = NULL;
+    in_function = false;
+    label_counter = 0;
+    memset(builtin_used, 0, sizeof(builtin_used));
+    vector_init(&locals, sizeof(char *));
+    vector_init(&params, sizeof(char *));
     initialized = true;
     return OK;
 }
 
 int cg_output(FILE *out) {
     fprintf(out, ".IFJcode26\n");
-    if (main_name != NULL)
+    fprintf(out, "DEFVAR GF@%%trash\n");
+    if (main_name != NULL) {
         fprintf(out, "CALL fn$%s\n", main_name);
+        fprintf(out, "POPS GF@%%trash\n");
+    }
     fprintf(out, "EXIT int@0\n");
+
+    for (int i = 0; i < BI_COUNT; i++) {
+        if (builtin_used[i] && builtin_code[i] != NULL)
+            fprintf(out, "\n%s", builtin_code[i]);
+    }
     if (initialized)
         fputs(code.str, out);
     return ferror(out) ? INT_ERROR : OK;
 }
 
 void cg_free(void) {
-    if (initialized)
-        ds_free(&code);
+    if (!initialized)
+        return;
+    function_state_free();
+    ds_free(&code);
     free(main_name);
     main_name = NULL;
     initialized = false;
@@ -84,38 +212,58 @@ void cg_free(void) {
  * ------------------------------------------------------------------------- */
 
 int cg_function_start(const char *name, bool is_main, bool returns_unit) {
-    (void)returns_unit;
     if (is_main) {
         free(main_name);
-        main_name = malloc(strlen(name) + 1);
+        main_name = str_dup(name);
         if (main_name == NULL)
             return INT_ERROR;
-        strcpy(main_name, name);
     }
-    int res = emit("\nLABEL fn$%s", name);
-    if (res == OK)
-        res = emit("CREATEFRAME");
-    if (res == OK)
-        res = emit("PUSHFRAME");
-    return res;
+    func_name = str_dup(name);
+    if (func_name == NULL || !ds_init(&body))
+        return INT_ERROR;
+    in_function = true;
+    func_returns_unit = returns_unit;
+    return OK;
 }
 
 int cg_function_param(const char *name) {
-    (void)name;
-    return OK;
+    char *stored;
+    TRY(declare_local(name, &stored));
+    return vector_push(&params, &stored) ? OK : INT_ERROR;
 }
 
 int cg_function_end(void) {
-    int res = emit("POPFRAME");
-    if (res == OK)
-        res = emit("RETURN");
-    return res;
+    // Epilog, na ktery skace i return
+    TRY(emit("LABEL fn$%s$end", func_name));
+    if (func_returns_unit) {
+        // explicitni Unit: vysledek tela se zahodi a vraci se ()
+        TRY(emit("POPS GF@%%trash"));
+        TRY(emit("PUSHS nil@nil"));
+    }
+    TRY(emit("POPFRAME"));
+    TRY(emit("RETURN"));
+
+    // Prolog se vsemi DEFVAR, pak bufferovane telo
+    in_function = false;
+    TRY(emit("\nLABEL fn$%s", func_name));
+    TRY(emit("CREATEFRAME"));
+    TRY(emit("PUSHFRAME"));
+    for (size_t i = 0; i < vector_size(&locals); i++)
+        TRY(emit("DEFVAR LF@%s", *VECTOR_AT_AS(&locals, i, char *)));
+    // posledni argument je na vrcholu zasobniku
+    for (size_t i = vector_size(&params); i > 0; i--)
+        TRY(emit("POPS LF@%s", *VECTOR_AT_AS(&params, i - 1, char *)));
+    bool ok = append_str(&code, body.str);
+
+    ds_free(&body);
+    function_state_free();
+    return ok ? OK : INT_ERROR;
 }
 
 int cg_return(bool has_value) {
-    // TODO
-    (void)has_value;
-    return OK;
+    if (!has_value)
+        TRY(emit("PUSHS nil@nil"));
+    return emit("JUMP fn$%s$end", func_name);
 }
 
 /* ---------------------------------------------------------------------------
@@ -123,11 +271,12 @@ int cg_return(bool has_value) {
  * ------------------------------------------------------------------------- */
 
 int cg_block_start(void) {
+    // TODO: zapamatovat si zacatek rozsahu (prekryti promennych)
     return OK;
 }
 
 int cg_block_end(void) {
-    // TODO
+    // TODO: zrusit promenne rozsahu
     return OK;
 }
 
@@ -136,35 +285,41 @@ int cg_block_end(void) {
  * ------------------------------------------------------------------------- */
 
 int cg_var_def(const char *name) {
-    // TODO
-    (void)name;
-    return OK;
+    char *stored;
+    TRY(declare_local(name, &stored));
+    return emit("POPS LF@%s", stored);
 }
 
 int cg_assign(const char *name) {
-    // TODO
-    (void)name;
-    return OK;
+    return emit("POPS LF@%s", name);
 }
 
 int cg_discard(void) {
-    // TODO
-    return OK;
+    return emit("POPS GF@%%trash");
 }
 
 /* ---------------------------------------------------------------------------
  * Volani funkci
  * ------------------------------------------------------------------------- */
 
+static int find_builtin(const char *name) {
+    for (int i = 0; i < BI_COUNT; i++) {
+        if (strcmp(builtin_names[i], name) == 0)
+            return i;
+    }
+    return -1;
+}
+
 bool cg_is_builtin(const char *name) {
-    (void)name;
-    return false;
+    return find_builtin(name) >= 0;
 }
 
 int cg_call(const char *name) {
-    // TODO
-    (void)name;
-    return OK;
+    int id = find_builtin(name);
+    if (id < 0)
+        return emit("CALL fn$%s", name);
+    builtin_used[id] = true;
+    return emit("CALL $bi$%s", name);
 }
 
 /* ---------------------------------------------------------------------------
@@ -172,37 +327,32 @@ int cg_call(const char *name) {
  * ------------------------------------------------------------------------- */
 
 int cg_if_start(int *id) {
-    // TODO
-    *id = 0;
-    return OK;
+    *id = label_counter++;
+    TRY(emit("PUSHS bool@false"));
+    return emit("JUMPIFEQS $else$%d", *id);
 }
 
+// Vola se vzdy, i kdyz vetev else chybi
 int cg_if_else(int id) {
-    // TODO
-    (void)id;
-    return OK;
+    TRY(emit("JUMP $endif$%d", id));
+    return emit("LABEL $else$%d", id);
 }
 
 int cg_if_end(int id) {
-    // TODO
-    (void)id;
-    return OK;
+    return emit("LABEL $endif$%d", id);
 }
 
 int cg_while_start(int *id) {
-    // TODO
-    *id = 0;
-    return OK;
+    *id = label_counter++;
+    return emit("LABEL $while$%d", *id);
 }
 
 int cg_while_body(int id) {
-    // TODO
-    (void)id;
-    return OK;
+    TRY(emit("PUSHS bool@false"));
+    return emit("JUMPIFEQS $endwhile$%d", id);
 }
 
 int cg_while_end(int id) {
-    // TODO
-    (void)id;
-    return OK;
+    TRY(emit("JUMP $while$%d", id));
+    return emit("LABEL $endwhile$%d", id);
 }
