@@ -40,23 +40,39 @@ struct symtbl* init_symtable(void)
 }
 
 // new node creation
-static struct node* create(symbol symbl)
+static struct node* create(const symbol *symbl)
 {
     struct node *new_node = (struct node*) malloc (sizeof(struct node));
 
     if (new_node == NULL)  return NULL;
 
-    size_t len = strlen(symbl.name) +1;
+    size_t len = strlen(symbl->name) +1;
     char *name_copy = malloc(len);
     if (name_copy == NULL)
     {
         free(new_node);
         return NULL;
     }
-    memcpy(name_copy, symbl.name, len);
+    memcpy(name_copy, symbl->name, len);
 
-    new_node->Psym = symbl;
+    new_node->Psym = *symbl;
     new_node->Psym.name = name_copy;
+    new_node->Psym.FCE_parameter_types = NULL;
+
+    // copy of the fce parameter types 
+    if (symbl->number_of_parameters > 0)
+    {
+        size_t size = (size_t)symbl->number_of_parameters * sizeof(data_type);
+        new_node->Psym.FCE_parameter_types = malloc(size);
+        if (new_node->Psym.FCE_parameter_types == NULL)
+        {
+            free(name_copy);
+            free(new_node);
+            return NULL;
+        }
+        memcpy(new_node->Psym.FCE_parameter_types, symbl->FCE_parameter_types, size);
+    }
+
     new_node->left = NULL;
     new_node->right = NULL;
     new_node->height = 0;
@@ -141,7 +157,7 @@ static struct node *rotate_right(struct node* root)
 }
 
 // inserts node to the tree
-static struct node* insert_node(struct node *root, symbol symbl, bool *end_state)
+static struct node* insert_node(struct node *root, const symbol *symbl, bool *end_state)
 {
     if (root == NULL)
     {
@@ -152,9 +168,10 @@ static struct node* insert_node(struct node *root, symbol symbl, bool *end_state
         }
         root = new_node;
         *end_state = true;
+        return new_node;
     }
     
-    int cmp = strcmp(symbl.name, root->Psym.name);
+    int cmp = strcmp(symbl->name, root->Psym.name);
 
     if (cmp > 0)
     {
@@ -164,7 +181,7 @@ static struct node* insert_node(struct node *root, symbol symbl, bool *end_state
         // balances the tree by rotating it
         if (balance_factor(root) == -2)
         {
-            if (strcmp(symbl.name, root->right->Psym.name) > 0)
+            if (strcmp(symbl->name, root->right->Psym.name) > 0)
             {
                 root = rotate_left(root);
             }
@@ -187,7 +204,7 @@ static struct node* insert_node(struct node *root, symbol symbl, bool *end_state
         // balances the tree by rotating it
         if (balance_factor(root) == 2)
         {
-            if (strcmp(symbl.name, root->left->Psym.name) < 0)
+            if (strcmp(symbl->name, root->left->Psym.name) < 0)
             {
                 root = rotate_right(root);
             }
@@ -207,12 +224,14 @@ static struct node* insert_node(struct node *root, symbol symbl, bool *end_state
 // inserts symbol inside a node
 bool insert_symbol(struct symtbl *stbl, symbol *sym)
 {
-    if (stbl == NULL || sym == NULL ||sym->name == NULL)
+    if (stbl == NULL || sym == NULL ||sym->name == NULL ||
+    sym->number_of_parameters < 0 || 
+    (sym->number_of_parameters > 0 && sym->FCE_parameter_types == NULL))
     {
         return false;
     }
     bool inserted = false;
-    stbl->root = insert_node(stbl->root, *sym, &inserted);
+    stbl->root = insert_node(stbl->root, sym, &inserted);
     
     if (inserted) stbl->node_count++;
     
@@ -291,6 +310,7 @@ static struct node *delete_node(struct node *root, const char *name, bool *end_s
             struct node *temp = root->left ? root->left : root->right;
         
             free(root->Psym.name);
+            free(root->Psym.FCE_parameter_types);
 
             if (temp == NULL)
             {
@@ -364,16 +384,18 @@ static void DestroyR(struct node *node)
         DestroyR(node->left);
         DestroyR(node->right);
         free(node->Psym.name);
+        free(node->Psym.FCE_parameter_types);
         free(node);
     }
 }
 
 // destroys symtable 
-void kill_symtable(struct symtbl *stbl)
+void kill_symtable(struct symtbl **stbl)
 {
-    if (stbl == NULL) return;
+    if (stbl == NULL || *stbl == NULL) return;
 
-    DestroyR(stbl->root);
-    free(stbl);
+    DestroyR((*stbl)->root);
+    free(*stbl);
+    *stbl = NULL;
 }
 

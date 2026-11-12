@@ -34,6 +34,8 @@ typedef struct Symbol
     char *name;
     data_type Dtype;
     id_type IDtype;
+    int number_of_parameters; // for functions only, else 0
+    data_type *FCE_parameter_types; // array of number_of_parameters types
 } symbol;
 
 // symtable opaque structure
@@ -43,7 +45,7 @@ struct symtbl;
 struct symtbl* init_symtable(void);
 
 // destruction of symtable
-void kill_symtable(struct symtbl *stbl);
+void kill_symtable(struct symtbl **stbl);
 
 // insert symbol
 bool insert_symbol(struct symtbl *stbl, symbol *sym);
