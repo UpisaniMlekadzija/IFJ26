@@ -342,12 +342,15 @@ int cg_push_literal(const token *tok){
     default:
         return INT_ERROR;
     }
+}
 
 int cg_push_var(const char *name){
     return emit("PUSHS LF@%s", name);
+}
 
 int cg_push_unit(void){
     return emit("PUSHS nil@nil");
+}
 
 int cg_int_to_double(void){
     return emit("INT2FLOATS");
@@ -363,6 +366,7 @@ static int concat(void){
     if(res == OK)
         res = emit("PUSHS GF@%%l");
     return res;
+}
 
 static int negated(const char *instr){
     int res=emit(instr);
