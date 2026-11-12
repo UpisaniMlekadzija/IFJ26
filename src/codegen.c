@@ -303,6 +303,9 @@ int cg_discard(void) {
 /* ---------------------------------------------------------------------------
  * Expressions
  * ------------------------------------------------------------------------- */
+
+/* Taken from previous version (IFJ25), modified: PUSHS directly, no length limit */
+static int push_string(const char *str){
     dynamic_string ds;
     if(!ds_init(&ds))
         return INT_ERROR;
