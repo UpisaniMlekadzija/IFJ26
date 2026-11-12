@@ -182,6 +182,8 @@ int cg_init(void) {
 int cg_output(FILE *out) {
     fprintf(out, ".IFJcode26\n");
     fprintf(out, "DEFVAR GF@%%trash\n");
+    fprintf(out, "DEFVAR GF@%%l\n");
+    fprintf(out, "DEFVAR GF@%%r\n");
     if (main_name != NULL) {
         fprintf(out, "CALL fn$%s\n", main_name);
         fprintf(out, "POPS GF@%%trash\n");
@@ -296,6 +298,139 @@ int cg_assign(const char *name) {
 
 int cg_discard(void) {
     return emit("POPS GF@%%trash");
+}
+
+/* ---------------------------------------------------------------------------
+ * Expressions
+ * ------------------------------------------------------------------------- */
+    dynamic_string ds;
+    if(!ds_init(&ds))
+        return INT_ERROR;
+
+    bool ok=true;
+    for(const unsigned char *c=(const unsigned char *)str; ok && *c != '\0'; c++){
+        if(*c <= 32 || *c == '#' || *c == '\\' || *c >= 127){
+            char esc[5];
+            snprintf(esc, sizeof(esc), "\\%03d", *c);
+            ok = append_str(&ds, esc);
+        } else {
+            ok= ds_append_char(&ds, (char)*c);
+        }
+    }
+
+    int res=ok ? emit("PUSHS string@%s", ds.str) : INT_ERROR;
+    ds_free(&ds);
+    return res;
+}
+
+/* Taken from previous version (IFJ25), modified: stack instructions, no null literal */
+int cg_push_literal(const token *tok){
+    switch(tok->type){
+    case TOKEN_INT_LITERAL:
+        return emit("PUSHS int@%lld", tok->value.int_val);
+    case TOKEN_FLOAT_LITERAL:
+        return emit("PUSHS float@%a", tok->value.float_val);
+    case TOKEN_STRING_LITERAL:
+        return push_string(tok->value.str_val);
+    case TOKEN_TRUE:
+        return emit("PUSHS bool@true");
+    case TOKEN_FALSE:
+        return emit("PUSHS bool@false");
+    default:
+        return INT_ERROR;
+    }
+
+int cg_push_var(const char *name){
+    return emit("PUSHS LF@%s", name);
+
+int cg_push_unit(void){
+    return emit("PUSHS nil@nil");
+
+int cg_int_to_double(void){
+    return emit("INT2FLOATS");
+}
+
+/* CONCAT has no stack version */
+static int concat(void){
+    int res = emit("POPS GF@%%r");
+    if(res == OK)
+        res= emit("POPS GF@%%l");
+    if(res == OK)
+        res=emit("CONCAT GF@%%l GF@%%l GF@%%r");
+    if(res == OK)
+        res = emit("PUSHS GF@%%l");
+    return res;
+
+static int negated(const char *instr){
+    int res=emit(instr);
+    if(res == OK)
+        res = emit("NOTS");
+    return res;
+}
+
+// Taken from previous version (IFJ25), modified: stack instructions, types known
+int cg_binary_op(token_type op, data_type left, data_type right){
+    int res=OK;
+    if(left == DOUBLE && right == INT){
+        res= emit("INT2FLOATS");
+    } else if(left == INT && right == DOUBLE){
+        // left operand is under the top of the stack
+        res=emit("POPS GF@%%r");
+        if(res == OK)
+            res=emit("INT2FLOATS");
+        if(res == OK)
+            res=emit("PUSHS GF@%%r");
+        left=DOUBLE;
+    }
+    if(res != OK)
+        return res;
+
+    switch(op){
+    case TOKEN_PLUS:
+        if(left == STRING)
+            return concat();
+        return emit("ADDS");
+    case TOKEN_MINUS:
+        return emit("SUBS");
+    case TOKEN_MULTIPLY:
+        return emit("MULS");
+    case TOKEN_DIVIDE:
+        return emit(left == INT ? "IDIVS" : "DIVS");
+    case TOKEN_LT:
+        return emit("LTS");
+    case TOKEN_GT:
+        return emit("GTS");
+    case TOKEN_EQ:
+        return emit("EQS");
+    case TOKEN_NEQ:
+        return negated("EQS");
+    case TOKEN_LTE:
+        return negated("GTS");
+    case TOKEN_GTE:
+        return negated("LTS");
+    case TOKEN_AND:
+        return emit("ANDS");
+    case TOKEN_OR:
+        return emit("ORS");
+    default:
+        return INT_ERROR;
+    }
+}
+
+/* 0 - x */
+int cg_unary_minus(data_type type){
+    int res = emit("POPS GF@%%r");
+    if(res == OK)
+        res = emit(type == DOUBLE ? "PUSHS float@0x0p+0" : "PUSHS int@0");
+    if(res == OK)
+        res =emit("PUSHS GF@%%r");
+    if(res == OK)
+        res=emit("SUBS");
+    return res;
+}
+
+int cg_not(void){
+    return emit("NOTS");
 }
 
 /* ---------------------------------------------------------------------------

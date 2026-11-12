@@ -9,10 +9,11 @@
 #ifndef CODEGEN_H
 #define CODEGEN_H
 
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdio.h>
 #include "scanner.h"
 #include "symtable.h"
-#include <stdbool.h>
-#include <stdio.h>
 
 /* ---------------------------------------------------------------------------
  * Zivotni cyklus generatoru
@@ -64,6 +65,20 @@ int cg_assign(const char *name);
 
 // Zahozeni hodnoty na vrcholu zasobniku
 int cg_discard(void);
+
+/* ---------------------------------------------------------------------------
+ * Expressions(called by PSA,postfix order)
+ * ------------------------------------------------------------------------- */
+
+int cg_push_literal(const token *tok);
+int cg_push_var(const char *name);
+int cg_push_unit(void);
+
+// left and right are types of operands (Int -> Double conversion inside)
+int cg_binary_op(token_type op, data_type left, data_type right);
+int cg_unary_minus(data_type type);
+int cg_not(void);
+int cg_int_to_double(void);
 
 /* ---------------------------------------------------------------------------
  * Volani funkci
