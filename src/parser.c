@@ -97,20 +97,27 @@ static const ptoken *ptoken_at(const parser_t *p, size_t index)
 // Vlozi token ze scanneru do bufferu (buffer prevezme jeho retezec)
 static int push_token(parser_t *p, const token *tok, bool eol_before)
 {
-    // TODO
-    (void)p;
-    (void)tok;
-    (void)eol_before;
+    ptoken pt = {
+        .tok = *tok,
+        .eol_before = eol_before,
+    };
+    if (!vector_push(&p->tokens, &pt))
+    {
+        token_free(&pt.tok);
+        return INT_ERROR;
+    }
     return OK;
 }
 
 // Vlozi do bufferu vygenerovany token (TOKEN_INDENT / TOKEN_DEDENT)
 static int push_virtual(parser_t *p, token_type type)
 {
-    // TODO
-    (void)p;
-    (void)type;
-    return OK;
+    token tok = {
+        .type = type,
+        .value.str_val = NULL,
+        .indent = -1,
+    };
+    return push_token(p, &tok, false);
 }
 
 // Porovna odsazeni prvniho tokenu radku se zasobnikem odsazeni (int)
@@ -118,11 +125,25 @@ static int push_virtual(parser_t *p, token_type type)
 // na zasobniku neni, je chyba.
 static int emit_indentation(parser_t *p, vector_t *indent_stack, int indent)
 {
-    // TODO
-    (void)p;
-    (void)indent_stack;
-    (void)indent;
-    return OK;
+    int top = *VECTOR_TOP_AS(indent_stack, int);
+
+    if (indent > top)
+    {
+        if (!vector_push(indent_stack, &indent))
+        {
+            return INT_ERROR;
+        }
+        return push_virtual(p, TOKEN_INDENT);
+    }
+
+    while (indent < top && vector_size(indent_stack) > 1)
+    {
+        vector_pop(indent_stack, NULL);
+        TRY(push_virtual(p, TOKEN_DEDENT));
+        top = *VECTOR_TOP_AS(indent_stack, int);
+    }
+
+    return indent == top ? OK : SYN_ERROR;
 }
 
 // Nacte cely vstup do bufferu. Uvnitr zavorek nevklada EOL (dalsimu tokenu
@@ -130,9 +151,92 @@ static int emit_indentation(parser_t *p, vector_t *indent_stack, int indent)
 // pokracovacich radku. Pred EOF uzavre vsechny otevrene urovne (DEDENT).
 static int read_tokens(parser_t *p)
 {
-    // TODO
-    (void)p;
-    return OK;
+
+    vector_t indents;
+    int depth = 0;
+    bool line_start = true;
+    bool eol_before = false;
+    int line_indent = 0;
+    init_scanner();
+    if (!vector_init(&indents, sizeof(int)))
+    {
+        return INT_ERROR;
+    }
+    int res = OK;
+    while (res == OK)
+    {
+        token tok;
+        res = get_next_token(&tok);
+        if (res != OK)
+        {
+            break;
+        }
+
+        if (vector_is_empty(&indents) && !vector_push(&indents, &tok.indent))
+        {
+            token_free(&tok);
+            res = INT_ERROR;
+            break;
+        }
+
+        if (tok.type == TOKEN_EOL)
+        {
+            if (depth > 0)
+            {
+                eol_before = true;
+            }
+            else
+            {
+                res = push_token(p, &tok, false);
+                line_start = true;
+            }
+            continue;
+        }
+
+        if (tok.type == TOKEN_EOF)
+        {
+            for (size_t i = 1; res == OK && i < vector_size(&indents); i++)
+            {
+                res = push_virtual(p, TOKEN_DEDENT);
+            }
+            if (res == OK)
+            {
+                res = push_token(p, &tok, false);
+            }
+            break;
+        }
+
+        if (line_start)
+        {
+            res = emit_indentation(p, &indents, tok.indent);
+            line_indent = tok.indent;
+            line_start = false;
+        }
+        else if (depth > 0 && tok.indent >= 0 && tok.indent <= line_indent && tok.type != TOKEN_RPAREN)
+        {
+            res = SYN_ERROR;
+        }
+        if (res != OK)
+        {
+            token_free(&tok);
+            break;
+        }
+
+        if (tok.type == TOKEN_LPAREN)
+        {
+            depth++;
+        }
+        else if (tok.type == TOKEN_RPAREN && depth > 0)
+        {
+            depth--;
+        }
+
+        res = push_token(p, &tok, eol_before);
+        eol_before = false;
+    }
+
+    vector_free(&indents);
+    return res;
 }
 
 static void tokens_free(parser_t *p)
@@ -151,16 +255,21 @@ bool parser_semantic(const parser_t *p)
 
 int parser_advance(parser_t *p)
 {
-    // TODO
-    (void)p;
+    if (p->pos + 1 < vector_size(&p->tokens))
+    {
+        p->pos++;
+    }
+    p->cur = ptoken_at(p, p->pos);
     return OK;
 }
 
 const ptoken *parser_peek(const parser_t *p)
 {
-    // TODO
-    (void)p;
-    return NULL;
+    if (p->pos + 1 < vector_size(&p->tokens))
+    {
+        return VECTOR_AT_AS(&p->tokens, p->pos + 1, ptoken);
+    }
+    return ptoken_at(p, p->pos)
 }
 
 // Overi typ aktualniho tokenu a posune se za nej

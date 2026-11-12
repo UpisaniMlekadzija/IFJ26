@@ -43,12 +43,12 @@ static int index_insert(semantic_t *sem, const char *name, size_t index)
 // Najde ve stromu index funkce do funcs, jinak vrati false
 static bool index_find(const semantic_t *sem, const char *name, size_t *index)
 {
-    if (search_symbol(sem->index, name) == NULL)
+    symbol *sym = search_symbol(sem->index, name);
+    if (sym == NULL)
     {
         return false;
     }
-    symbol sym = {.name = (char *)name, .Dtype = UNKNOWN, .IDtype = FUNCTION, .index = index};
-    insert_symbol(sem->index, &sym);
+    *index = sym->index;
     return true;
 }
 
@@ -119,7 +119,7 @@ void semantic_set_body(semantic_t *sem, size_t func, size_t body_pos)
 
 int semantic_init(semantic_t *sem)
 {
-    sem->index = NULL; // TODO: init_symtable()
+    sem->index = init_symtable();
     if (!vector_init(&sem->funcs, sizeof(func_info_t)))
     {
         return INT_ERROR;
