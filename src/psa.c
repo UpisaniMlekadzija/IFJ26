@@ -411,19 +411,43 @@ static int shift_call(parser_t *p, vector_t *stack, const char *name)
 }
 
 // Pripravi zasobnik: vlozi dno $
-static int psa_start(parser_t *p, vector_t *stack, const ptoken *first,
-                     bool *prev_operand)
+static int psa_start(parser_t *p, vector_t *stack, const ptoken *first, bool *prev_operand)
 {
-    // TODO
-    (void)p;
-    (void)stack;
-    (void)first;
+    psa_item_t bottom = {.kind = PSA_TERM, .sym = PSA_END, .tok = TOKEN_EOF};
+    if (!vector_push(stack, &bottom))
+    {
+        return INT_ERROR;
+    }
+
     *prev_operand = false;
+    if (first == NULL)
+    {
+        return OK;
+    }
+
+    psa_item_t handle = {.kind = PSA_HANDLE};
+    if (!vector_push(stack, &handle))
+    {
+        return INT_ERROR;
+    }
+
+    if (p->cur->tok.type == TOKEN_LPAREN)
+    {
+        TRY(shift_call(p, stack, first->tok.value.str_val));
+    }
+    else
+    {
+        psa_item_t operand = {.kind = PSA_TERM, .sym = PSA_ID, .tok = TOKEN_IDENTIFIER, .val = first->tok.value};
+        if (!vector_push(stack, &operand))
+        {
+            return INT_ERROR;
+        }
+    }
+    *prev_operand = true;
     return OK;
 }
 
-static int psa_run(parser_t *p, vector_t *stack, const ptoken *first,
-                   data_type *type)
+static int psa_run(parser_t *p, vector_t *stack, const ptoken *first, data_type *type)
 {
     int depth = 0;
     bool prev_operand;
