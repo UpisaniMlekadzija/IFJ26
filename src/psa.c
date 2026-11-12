@@ -196,6 +196,7 @@ static int reduce_unary(const psa_item_t *e, data_type *type)
 }
 
 // E -> E op E
+// fallthrough
 static int reduce_binary(const psa_item_t *l, token_type op,
                          const psa_item_t *r, data_type *type)
 {

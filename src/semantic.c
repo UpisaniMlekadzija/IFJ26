@@ -35,21 +35,21 @@ static const struct
 // Vlozi jmeno funkce s indexem do funcs do stromu
 static int index_insert(semantic_t *sem, const char *name, size_t index)
 {
-    // TODO
-    (void)sem;
-    (void)name;
-    (void)index;
-    return OK;
+    symbol sym = {.name = (char *)name, .Dtype = UNKNOWN, .IDtype = FUNCTION, .index = index};
+
+    return insert_symbol(sem->index, &sym) ? OK : INT_ERROR;
 }
 
 // Najde ve stromu index funkce do funcs, jinak vrati false
 static bool index_find(const semantic_t *sem, const char *name, size_t *index)
 {
-    // TODO
-    (void)sem;
-    (void)name;
-    (void)index;
-    return false;
+    symbol *sym = search_symbol(sem->index, name);
+    if (sym == NULL)
+    {
+        return false;
+    }
+    *index = sym->index;
+    return true;
 }
 
 // Uvolni polozku vektoru funkci
@@ -113,15 +113,13 @@ void semantic_set_return_type(semantic_t *sem, size_t func, data_type type, bool
 
 void semantic_set_body(semantic_t *sem, size_t func, size_t body_pos)
 {
-    // TODO
-    (void)sem;
-    (void)func;
-    (void)body_pos;
+    func_info_t *f = semantic_function_at(sem, func);
+    f->body_pos = body_pos;
 }
 
 int semantic_init(semantic_t *sem)
 {
-    sem->index = NULL; // TODO: init_symtable()
+    sem->index = init_symtable();
     if (!vector_init(&sem->funcs, sizeof(func_info_t)))
     {
         return INT_ERROR;
@@ -161,19 +159,9 @@ void semantic_free(semantic_t *sem)
 func_info_t *semantic_find_function(const semantic_t *sem, const char *name)
 {
     size_t index;
-    if (index_find(sem, name, &index))
+    if (!index_find(sem, name, &index))
     {
-        return semantic_function_at(sem, index);
+        return NULL;
     }
-
-    // linearni hledani, dokud neni strom
-    for (size_t i = 0; i < vector_size(&sem->funcs); i++)
-    {
-        func_info_t *func = semantic_function_at(sem, i);
-        if (strcmp(func->name, name) == 0)
-        {
-            return func;
-        }
-    }
-    return NULL;
+    return semantic_function_at(sem, index);
 }

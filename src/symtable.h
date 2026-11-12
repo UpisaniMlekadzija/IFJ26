@@ -17,7 +17,7 @@ typedef enum
     DOUBLE,
     STRING,
     UNIT,
-    BOOL, //for BOOLTHEN ext
+    BOOL,   // for BOOLTHEN ext
     UNKNOWN // type not inferred yet (e.g. call of a function defined later)
 } data_type;
 
@@ -35,13 +35,14 @@ typedef struct Symbol
     char *name;
     data_type Dtype;
     id_type IDtype;
+    size_t index;
 } symbol;
 
 // symtable opaque structure
 struct symtbl;
 
 // initialization of symtable
-struct symtbl* init_symtable(void);
+struct symtbl *init_symtable(void);
 
 // destruction of symtable
 void kill_symtable(struct symtbl *stbl);
@@ -50,10 +51,9 @@ void kill_symtable(struct symtbl *stbl);
 bool insert_symbol(struct symtbl *stbl, symbol *sym);
 
 // search for symbol using its name
-symbol* search_symbol(struct symtbl *stbl, const char *name);
+symbol *search_symbol(struct symtbl *stbl, const char *name);
 
 // delete symbol using its name
 bool delete_symbol(struct symtbl *stbl, const char *name);
-
 
 #endif
