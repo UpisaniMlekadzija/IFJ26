@@ -1,0 +1,17 @@
+import ifj26.*
+
+def repeat(s: String, n: Int): String =
+  if n == 0 then
+    return ""
+  else
+    val m = n - 1
+    val r = repeat(s, m)
+    return r + s
+
+@main def run(): Unit =
+  val r = repeat("ab", 3)
+  print(r)
+  print("|")
+  val e = repeat("x", 0)
+  print(e)
+  print("|\n")

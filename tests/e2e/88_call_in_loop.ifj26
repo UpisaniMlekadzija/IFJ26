@@ -1,0 +1,13 @@
+import ifj26.*
+
+def sq(x: Int): Int = x * x
+
+@main def run(): Unit =
+  var i = 0
+  var sum = 0
+  while i < 100 do
+    val s = sq(i)
+    sum = sum + s
+    i = i + 1
+  print(sum)
+  print("\n")

@@ -1,0 +1,17 @@
+import ifj26.*
+
+def pow(b: Int, e: Int): Int =
+  if e == 0 then
+    return 1
+  else
+    val e1 = e - 1
+    val r = pow(b, e1)
+    return r * b
+
+@main def run(): Unit =
+  val r = pow(2, 10)
+  print(r)
+  print(" ")
+  val s = pow(3, 0)
+  print(s)
+  print("\n")

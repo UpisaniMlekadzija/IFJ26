@@ -14,7 +14,7 @@
 #   filtr  = zacatek jmena testu, napr. "05"
 # Promenne prostredi:
 #   BIN=./ifj26                      prekladac
-#   IC=./ic26int-linux-x86_64        interpret IFJcode26
+#   IC=../ic26int-linux-x86_64        interpret IFJcode26
 #   KEEP=1                           u neuspesnych testu ponecha vygenerovany kod
 #                                    v tests/e2e/_vystup/ (pro ladeni)
 cd "$(dirname "$0")/.."

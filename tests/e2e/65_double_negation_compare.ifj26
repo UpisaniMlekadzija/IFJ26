@@ -1,0 +1,18 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val a = -0.5
+  if a < 0 then
+    print("neg ")
+  else
+    print("pos ")
+  val b = -a
+  if b > 0 then
+    print("pos ")
+  else
+    print("neg ")
+  if b == 0.5 then
+    print("eq")
+  else
+    print("ne")
+  print("\n")

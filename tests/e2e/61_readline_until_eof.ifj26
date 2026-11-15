@@ -1,0 +1,11 @@
+import ifj26.*
+
+@main def run(): Unit =
+  var line = readLine()
+  var n = 0
+  while line != "" do
+    print(line)
+    n = n + 1
+    line = readLine()
+  print(n)
+  print("\n")

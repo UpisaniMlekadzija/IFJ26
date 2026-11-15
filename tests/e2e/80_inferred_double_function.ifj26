@@ -1,0 +1,9 @@
+import ifj26.*
+
+def avg(a: Int, b: Int) = (a + b) / 2.0
+
+@main def run(): Unit =
+  val r = avg(3, 4)
+  val s = toStr(r)
+  print(s)
+  print("\n")

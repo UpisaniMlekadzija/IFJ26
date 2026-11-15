@@ -1,0 +1,10 @@
+import ifj26.*
+
+def hello(name: String): Unit =
+  print("Ahoj ")
+  print(name)
+  print("\n")
+
+@main def run(): Unit =
+  val n = "svete"
+  hello(n)

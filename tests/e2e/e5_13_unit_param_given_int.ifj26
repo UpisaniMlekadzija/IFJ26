@@ -1,0 +1,6 @@
+import ifj26.*
+
+def f(u: Unit): Unit = print(u)
+
+@main def run(): Unit =
+  f(1)

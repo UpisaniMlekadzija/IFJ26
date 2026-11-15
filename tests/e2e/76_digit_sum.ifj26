@@ -1,0 +1,11 @@
+import ifj26.*
+
+@main def run(): Unit =
+  var n = readInt()
+  var sum = 0
+  while n > 0 do
+    val q = n / 10
+    sum = sum + (n - q * 10)
+    n = q
+  print(sum)
+  print("\n")
