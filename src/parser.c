@@ -314,7 +314,7 @@ static int scope_push(parser_t *p)
     }
     if (!vector_push(&p->scopes, &scope))
     {
-        kill_symtable(scope);
+        kill_symtable(&scope);
         return INT_ERROR;
     }
     return OK;

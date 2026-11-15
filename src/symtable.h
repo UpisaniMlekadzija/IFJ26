@@ -33,12 +33,12 @@ typedef enum
 // symbol stucture
 typedef struct Symbol
 {
-    char *name;
-    data_type Dtype;
-    id_type IDtype;
+    char *name;                     // symbol name
+    data_type Dtype;                // symbol data type 
+    id_type IDtype;                 // symbol identifier type
     size_t index;
-    int number_of_parameters; // for functions only, else 0
-    data_type *FCE_parameter_types; // array of number_of_parameters types
+    int number_of_parameters;       // for functions only, else 0
+    data_type *FCE_parameter_types; // array of types with a lenght of number_of_parameters
 } symbol;
 
 // symtable opaque structure
