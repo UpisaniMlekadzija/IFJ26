@@ -41,16 +41,18 @@ typedef enum {
     BI_SUB_STR,
     BI_ORD,
     BI_CHR,
+    BI_IDIV, // internal: integer division rounded towards zero
     BI_COUNT
 } builtin_id;
 
 static const char *builtin_names[BI_COUNT] = {
     "print", "readLine", "readInt", "readDouble", "toStr",
-    "toInt", "strLength", "subStr", "ord", "chr"
+    "toInt", "strLength", "subStr", "ord", "chr",
+    "$idiv" // not a valid identifier
 };
 
 // Kod vestavenych funkci; stejna konvence jako uzivatelske funkce.
-// TODO: doplnit ostatni (NULL zatim nic nevygeneruje)
+// toInt, strLength a chr nemaju podprogram, generuju se primo v cg_call
 static const char *builtin_code[BI_COUNT] = {
     [BI_PRINT] =
         "LABEL $bi$print\n"
@@ -82,6 +84,160 @@ static const char *builtin_code[BI_COUNT] = {
         "MOVE LF@v int@0\n"
         "LABEL $bi$readInt$ok\n"
         "PUSHS LF@v\n"
+        "POPFRAME\n"
+        "RETURN\n",
+
+    /* Taken from previous version (IFJ25), modified: empty string at EOF */
+    [BI_READ_LINE] =
+        "LABEL $bi$readLine\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@v\n"
+        "DEFVAR LF@t\n"
+        "READ LF@v string\n"
+        "TYPE LF@t LF@v\n"
+        "JUMPIFNEQ $bi$readLine$ok LF@t string@nil\n"
+        "MOVE LF@v string@\n"
+        "LABEL $bi$readLine$ok\n"
+        "PUSHS LF@v\n"
+        "POPFRAME\n"
+        "RETURN\n",
+
+    [BI_READ_DOUBLE] =
+        "LABEL $bi$readDouble\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@v\n"
+        "DEFVAR LF@t\n"
+        "READ LF@v float\n"
+        "TYPE LF@t LF@v\n"
+        "JUMPIFNEQ $bi$readDouble$ok LF@t string@nil\n"
+        "MOVE LF@v float@0x0p+0\n"
+        "LABEL $bi$readDouble$ok\n"
+        "PUSHS LF@v\n"
+        "POPFRAME\n"
+        "RETURN\n",
+
+    /* Taken from previous version (IFJ25), modified: conversion by type of value */
+    [BI_TO_STR] =
+        "LABEL $bi$toStr\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@v\n"
+        "DEFVAR LF@t\n"
+        "POPS LF@v\n"
+        "TYPE LF@t LF@v\n"
+        "JUMPIFEQ $bi$toStr$int LF@t string@int\n"
+        "JUMPIFEQ $bi$toStr$float LF@t string@float\n"
+        "JUMPIFEQ $bi$toStr$nil LF@t string@nil\n"
+        "JUMPIFEQ $bi$toStr$bool LF@t string@bool\n"
+        "JUMP $bi$toStr$end\n"
+        "LABEL $bi$toStr$int\n"
+        "INT2STR LF@v LF@v\n"
+        "JUMP $bi$toStr$end\n"
+        "LABEL $bi$toStr$float\n"
+        "FLOAT2STR LF@v LF@v\n"
+        "JUMP $bi$toStr$end\n"
+        "LABEL $bi$toStr$nil\n"
+        "MOVE LF@v string@()\n"
+        "JUMP $bi$toStr$end\n"
+        "LABEL $bi$toStr$bool\n"
+        "JUMPIFEQ $bi$toStr$true LF@v bool@true\n"
+        "MOVE LF@v string@false\n"
+        "JUMP $bi$toStr$end\n"
+        "LABEL $bi$toStr$true\n"
+        "MOVE LF@v string@true\n"
+        "LABEL $bi$toStr$end\n"
+        "PUSHS LF@v\n"
+        "POPFRAME\n"
+        "RETURN\n",
+
+    /* Taken from previous version (IFJ25), modified: error 40 instead of clamping */
+    [BI_SUB_STR] =
+        "LABEL $bi$subStr\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@s\n"
+        "DEFVAR LF@b\n"
+        "DEFVAR LF@e\n"
+        "DEFVAR LF@len\n"
+        "DEFVAR LF@c\n"
+        "DEFVAR LF@r\n"
+        "POPS LF@e\n"
+        "POPS LF@b\n"
+        "POPS LF@s\n"
+        "STRLEN LF@len LF@s\n"
+        "LT LF@c LF@b int@0\n"
+        "JUMPIFEQ $bi$subStr$err LF@c bool@true\n"
+        "LT LF@c LF@e int@0\n"
+        "JUMPIFEQ $bi$subStr$err LF@c bool@true\n"
+        "GT LF@c LF@b LF@e\n"
+        "JUMPIFEQ $bi$subStr$err LF@c bool@true\n"
+        "LT LF@c LF@b LF@len\n"
+        "JUMPIFEQ $bi$subStr$err LF@c bool@false\n"
+        "GT LF@c LF@e LF@len\n"
+        "JUMPIFEQ $bi$subStr$err LF@c bool@true\n"
+        "MOVE LF@r string@\n"
+        "LABEL $bi$subStr$loop\n"
+        "JUMPIFEQ $bi$subStr$done LF@b LF@e\n"
+        "GETCHAR LF@c LF@s LF@b\n"
+        "CONCAT LF@r LF@r LF@c\n"
+        "ADD LF@b LF@b int@1\n"
+        "JUMP $bi$subStr$loop\n"
+        "LABEL $bi$subStr$done\n"
+        "PUSHS LF@r\n"
+        "POPFRAME\n"
+        "RETURN\n"
+        "LABEL $bi$subStr$err\n"
+        "EXIT int@40\n",
+
+    /* Taken from previous version (IFJ25), modified: -1 instead of error */
+    [BI_ORD] =
+        "LABEL $bi$ord\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@s\n"
+        "DEFVAR LF@i\n"
+        "DEFVAR LF@len\n"
+        "DEFVAR LF@c\n"
+        "POPS LF@i\n"
+        "POPS LF@s\n"
+        "STRLEN LF@len LF@s\n"
+        "LT LF@c LF@i int@0\n"
+        "JUMPIFEQ $bi$ord$bad LF@c bool@true\n"
+        "LT LF@c LF@i LF@len\n"
+        "JUMPIFEQ $bi$ord$bad LF@c bool@false\n"
+        "STRI2INT LF@c LF@s LF@i\n"
+        "PUSHS LF@c\n"
+        "POPFRAME\n"
+        "RETURN\n"
+        "LABEL $bi$ord$bad\n"
+        "PUSHS int@-1\n"
+        "POPFRAME\n"
+        "RETURN\n",
+
+    /* IDIV rounds down, IFJ26 towards zero: with nonzero remainder and
+     * different signs of operands the result is increased by 1 */
+    [BI_IDIV] =
+        "LABEL $bi$idiv\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@a\n"
+        "DEFVAR LF@b\n"
+        "DEFVAR LF@q\n"
+        "DEFVAR LF@t\n"
+        "DEFVAR LF@x\n"
+        "POPS LF@b\n"
+        "POPS LF@a\n"
+        "IDIV LF@q LF@a LF@b\n"
+        "MUL LF@t LF@q LF@b\n"
+        "JUMPIFEQ $bi$idiv$end LF@t LF@a\n"
+        "LT LF@t LF@a int@0\n"
+        "LT LF@x LF@b int@0\n"
+        "JUMPIFEQ $bi$idiv$end LF@t LF@x\n"
+        "ADD LF@q LF@q int@1\n"
+        "LABEL $bi$idiv$end\n"
+        "PUSHS LF@q\n"
         "POPFRAME\n"
         "RETURN\n",
 };
@@ -402,7 +558,11 @@ int cg_binary_op(token_type op, data_type left, data_type right){
     case TOKEN_MULTIPLY:
         return emit("MULS");
     case TOKEN_DIVIDE:
-        return emit(left == INT ? "IDIVS" : "DIVS");
+        if(left==INT){
+            builtin_used[BI_IDIV]= true;
+            return emit("CALL $bi$idiv");
+        }
+        return emit("DIVS");
     case TOKEN_LT:
         return emit("LTS");
     case TOKEN_GT:
@@ -456,11 +616,28 @@ bool cg_is_builtin(const char *name) {
     return find_builtin(name) >= 0;
 }
 
+/* toInt, chr and strLength are generated directly, no subroutine needed */
 int cg_call(const char *name) {
-    int id = find_builtin(name);
-    if (id < 0)
+    int id =find_builtin(name);
+    if(id < 0 || id==BI_IDIV){
         return emit("CALL fn$%s", name);
-    builtin_used[id] = true;
+    }
+    if(id == BI_TO_INT){
+        return emit("FLOAT2INTS");
+    }
+    if(id == BI_CHR){
+        return emit("INT2CHARS");
+    }
+    if(id == BI_STR_LENGTH){
+        int res= emit("POPS GF@%%r");
+        if(res == OK)
+            res = emit("STRLEN GF@%%r GF@%%r");
+        if(res == OK)
+            res=emit("PUSHS GF@%%r");
+        return res;
+    }
+
+    builtin_used[id]= true;
     return emit("CALL $bi$%s", name);
 }
 
