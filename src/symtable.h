@@ -9,6 +9,7 @@
 #define SYMTABLE_H
 
 #include <stdbool.h>
+#include <stddef.h>
 
 // type of data
 typedef enum
