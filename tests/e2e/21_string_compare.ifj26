@@ -1,0 +1,32 @@
+import ifj26.*
+
+@main def run(): Unit =
+  if "abc" < "abd" then
+    print("1")
+  else
+    print("0")
+  if "b" > "abc" then
+    print("1")
+  else
+    print("0")
+  if "abc" == "abc" then
+    print("1")
+  else
+    print("0")
+  if "a" != "b" then
+    print("1")
+  else
+    print("0")
+  if "" < "a" then
+    print("1")
+  else
+    print("0")
+  if "ab" <= "ab" then
+    print("1")
+  else
+    print("0")
+  if "B" < "a" then
+    print("1")
+  else
+    print("0")
+  print("\n")

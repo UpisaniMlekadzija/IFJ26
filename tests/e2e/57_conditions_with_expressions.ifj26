@@ -1,0 +1,19 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val a = 3
+  val b = 4
+  if (a + b) * 2 == 14 then
+    print("ok1 ")
+  else
+    print("no1 ")
+  if -a < 0 then
+    print("ok2 ")
+  else
+    print("no2 ")
+  val c = -2.5
+  if c * 2 == -5 then
+    print("ok3")
+  else
+    print("no3")
+  print("\n")

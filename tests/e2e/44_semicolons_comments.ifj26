@@ -1,0 +1,13 @@
+import ifj26.*
+
+// komentar pred main
+/* blokovy
+   komentar */
+@main def run(): Unit =
+  val a = 1; val b = 2 // komentar
+
+  print(a); print(b) /* inline */
+
+
+  // jen komentar
+  print("\n")

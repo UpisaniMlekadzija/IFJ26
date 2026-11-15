@@ -1,0 +1,6 @@
+import ifj26.*
+
+@main def run(): Unit =
+  print("pred\n")
+  val c = chr(200)
+  print(c)

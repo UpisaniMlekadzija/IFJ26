@@ -1,0 +1,15 @@
+import ifj26.*
+
+def sum(n: Int): Int =
+  if n == 0 then
+    return 0
+  else
+    val m = n - 1
+    val s = sum(m)
+    return s + n
+
+@main def run(): Unit =
+  val n = 1000
+  val r = sum(n)
+  print(r)
+  print("\n")
