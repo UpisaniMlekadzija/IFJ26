@@ -10,6 +10,8 @@
 #include "error.h"
 #include "scanner.h"
 
+#ifdef PRINT_TOKENS
+
 int main(void) {
     init_scanner();
     token tok;
@@ -23,3 +25,22 @@ int main(void) {
     } while (res == OK && tok.type != TOKEN_EOF);
     return res;
 }
+
+#else
+
+#include "codegen.h"
+#include "parser.h"
+#include <stdio.h>
+
+int main(void) {
+    int res = cg_init();
+    if (res == OK)
+        res = parse_program();
+    // Kod se vypise jen pri uspesnem prekladu
+    if (res == OK)
+        res = cg_output(stdout);
+    cg_free();
+    return res;
+}
+
+#endif

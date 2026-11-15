@@ -4,32 +4,43 @@
  * @brief Precedence syntax analysis of expressions
  * @author Michal Suchanek
  *
- * Pravidla (E = vyraz):
+ * PRECHODNA VERZE: zachovana precedencni tabulka, redukce, semanticke akce
+ * a hlavni smycka (upravene na novy buffer tokenu). Nove je zahajeni
+ * analyzy s jiz nactenym identifikatorem (<expr_rest>) - zatim prazdne.
  *
- *   E -> i            (identifikator nebo literal)
- *   E -> ( )          (literal typu Unit)
- *   E -> ( E )
- *   E -> - E          (unarni minus)
- *   E -> E op E       (op: * / + - < <= > >= == !=)
+ * Pravidla (E = vyraz, cisla odpovidaji gramatika.md / pravidla.csv):
  *
- * Vsechny pravidla se redukuji ihned po rozpoznani, takze semanticke akce
- * a generovani kodu probiha v jednom pruchodu bez stavby stromu.
+ *   E1  E -> i            (IDENTIFIER, INT/FLOAT/STRING_LITERAL)
+ *   E2  E -> ( )          (literal typu Unit)
+ *   E3  E -> ( E )
+ *   E4  E -> - E          (unarni minus)
+ *   E5  E -> E op E       (op: * / + - < <= > >= == !=)
+ *   E6  E -> <call>       (FUNEXP: IDENTIFIER LPAREN; <arg_lists> zpracuje
+ *                          parser a vysledek se vlozi jako operand i)
+ *   E7  E -> E . id       (VALMEM: postfixovy clen s nejvyssi prioritou)
+ *
+ * Identifikator muze s PARAMLISTS oznacovat i funkci bez seznamu parametru.
+ *
+ * Vsechna pravidla se redukuji ihned po rozpoznani, takze semanticke akce
+ * a generovani kodu probiha bez stavby stromu. Syntaxe se kontroluje v obou
+ * pruchodech, semanticke akce jen ve 2. pruchodu (parser_semantic).
  */
 
 #include "psa.h"
 #include "error.h"
 #include "vector.h"
 #include <stdlib.h>
+#include <string.h>
 
-#define TRY(call)                \
-    do                           \
-    {                            \
-        int res_ = (call);       \
-        if (res_ != OK)          \
-            return res_;         \
+#define TRY(call)          \
+    do                     \
+    {                      \
+        int res_ = (call); \
+        if (res_ != OK)    \
+            return res_;   \
     } while (0)
 
-// Terminaly precedencni tabulky (operatory jsou slouceny do trid)
+// Terminaly precedencni tabulky
 typedef enum
 {
     PSA_UMINUS, // unarni -
@@ -54,44 +65,26 @@ typedef enum
 typedef struct
 {
     psa_kind kind;
-    psa_sym sym;      // jen u terminalu
-    token_type tok;   // puvodni typ tokenu (rozlisi napr. + a -)
-    token_value val;  // hodnota literalu / jmeno identifikatoru (vlastnena)
-    data_type type;   // jen u neterminalu
+    psa_sym sym;
+    token_type tok;
+    token_value val;
+    bool is_call;
+    data_type type;
 } psa_item_t;
 
 // < shift se zarazkou, = shift bez zarazky, > redukce, A prijeti, X chyba
 static const char table[PSA_SYM_COUNT][PSA_SYM_COUNT] = {
     //            U    M    A    R    E    (    )    i    $
-    /* U */     {'<', '>', '>', '>', '>', '<', '>', '<', '>'},
-    /* M */     {'<', '>', '>', '>', '>', '<', '>', '<', '>'},
-    /* A */     {'<', '<', '>', '>', '>', '<', '>', '<', '>'},
-    /* R */     {'<', '<', '<', 'X', '>', '<', '>', '<', '>'},
-    /* E */     {'<', '<', '<', '<', 'X', '<', '>', '<', '>'},
-    /* ( */     {'<', '<', '<', '<', '<', '<', '=', '<', 'X'},
-    /* ) */     {'X', '>', '>', '>', '>', 'X', '>', 'X', '>'},
-    /* i */     {'X', '>', '>', '>', '>', 'X', '>', 'X', '>'},
-    /* $ */     {'<', '<', '<', '<', '<', '<', 'X', '<', 'A'},
+    /* U */ {'<', '>', '>', '>', '>', '<', '>', '<', '>'},
+    /* M */ {'<', '>', '>', '>', '>', '<', '>', '<', '>'},
+    /* A */ {'<', '<', '>', '>', '>', '<', '>', '<', '>'},
+    /* R */ {'<', '<', '<', 'X', '>', '<', '>', '<', '>'},
+    /* E */ {'<', '<', '<', '<', 'X', '<', '>', '<', '>'},
+    /* ( */ {'<', '<', '<', '<', '<', '<', '=', '<', 'X'},
+    /* ) */ {'X', '>', '>', '>', '>', 'X', '>', 'X', '>'},
+    /* i */ {'X', '>', '>', '>', '>', 'X', '>', 'X', '>'},
+    /* $ */ {'<', '<', '<', '<', '<', '<', 'X', '<', 'A'},
 };
-
-/* ---------------------------------------------------------------------------
- * Pomocne funkce
- * ------------------------------------------------------------------------- */
-
-static bool owns_string(token_type tok)
-{
-    return tok == TOKEN_IDENTIFIER || tok == TOKEN_STRING_LITERAL;
-}
-
-static void item_free(void *ptr)
-{
-    psa_item_t *item = ptr;
-    if (item->kind == PSA_TERM && owns_string(item->tok))
-    {
-        free(item->val.str_val);
-        item->val.str_val = NULL;
-    }
-}
 
 static bool is_terminal(const void *ptr)
 {
@@ -108,8 +101,7 @@ static bool is_numeric(data_type t)
     return t == INT || t == DOUBLE;
 }
 
-// Prevede aktualni token na terminal tabulky. Minus je unarni, pokud mu
-// nepredchazi operand; ')' bez parove '(' ve vyrazu vyraz ukoncuje.
+// Prevede aktualni token na terminal tabulky.
 static psa_sym input_symbol(const token *tok, int depth, bool prev_operand)
 {
     switch (tok->type)
@@ -143,13 +135,36 @@ static psa_sym input_symbol(const token *tok, int depth, bool prev_operand)
     }
 }
 
-/* ---------------------------------------------------------------------------
- * Semanticke akce redukci
- * ------------------------------------------------------------------------- */
+// Zahaji precedencni analyzu s jiz nactenym identifikatorem (prvni operand).
+static int resolve_identifier(parser_t *p, const char *name, data_type *type)
+{
+    symbol *sym = parser_find_var(p, name);
+    if (sym != NULL)
+    {
+        *type = sym->Dtype;
+        return OK;
+    }
+    func_info_t *fn = semantic_find_function(&p->sem, name);
+    if (!EXT_PARAMLISTS || fn == NULL)
+    {
+        return SEM_ERROR_UNDEF;
+    }
+    if (vector_size(&fn->list_sizes) != 0)
+    {
+        return SEM_ERROR_ARGS;
+    }
+    *type = fn->ret_type;
+    return OK;
+}
 
 // E -> i
 static int reduce_operand(parser_t *p, const psa_item_t *i, data_type *type)
 {
+    if (i->is_call)
+    {
+        *type = i->type;
+        return OK;
+    }
     switch (i->tok)
     {
     case TOKEN_INT_LITERAL:
@@ -162,19 +177,10 @@ static int reduce_operand(parser_t *p, const psa_item_t *i, data_type *type)
         *type = STRING;
         break;
     case TOKEN_IDENTIFIER:
-    {
-        symbol *sym = parser_find_var(p, i->val.str_val);
-        if (sym == NULL)
-        {
-            return SEM_ERROR_UNDEF;
-        }
-        *type = sym->Dtype;
-        break;
-    }
+        return resolve_identifier(p, i->val.str_val, type);
     default:
         return SYN_ERROR;
     }
-    // CODEGEN: PUSHS literalu (int@, float@, string@) nebo promenne (LF@)
     return OK;
 }
 
@@ -186,27 +192,23 @@ static int reduce_unary(const psa_item_t *e, data_type *type)
         return SEM_ERROR_TYPE;
     }
     *type = e->type;
-    // CODEGEN: zaporne cislo na vrcholu (PUSHS int@-1 / float@-0x1p+0; MULS)
     return OK;
 }
 
-// E -> E op E (typova pravidla dle kap. 3 specifikace)
+// E -> E op E
+// fallthrough
 static int reduce_binary(const psa_item_t *l, token_type op,
                          const psa_item_t *r, data_type *type)
 {
     data_type lt = l->type;
     data_type rt = r->type;
 
-    // Bez rozsireni BOOLTHEN nelze pravdivostni hodnotu dale pouzit
     if (lt == BOOL || rt == BOOL)
     {
         return SEM_ERROR_TYPE;
     }
-    bool relational = op == TOKEN_LT || op == TOKEN_LTE || op == TOKEN_GT ||
-                      op == TOKEN_GTE || op == TOKEN_EQ || op == TOKEN_NEQ;
+    bool relational = op == TOKEN_LT || op == TOKEN_LTE || op == TOKEN_GT || op == TOKEN_GTE || op == TOKEN_EQ || op == TOKEN_NEQ;
 
-    // TODO: typ operandu zatim neznamy (volani pozdeji definovane funkce),
-    // kontrolu bude nutne odlozit na konec prekladu
     if (lt == UNKNOWN || rt == UNKNOWN)
     {
         *type = relational ? BOOL : UNKNOWN;
@@ -221,10 +223,9 @@ static int reduce_binary(const psa_item_t *l, token_type op,
     case TOKEN_PLUS:
         if (lt == STRING && rt == STRING)
         {
-            *type = STRING; // CODEGEN: konkatenace (POPS + CONCAT + PUSHS)
+            *type = STRING;
             return OK;
         }
-        // fallthrough
     case TOKEN_MINUS:
     case TOKEN_MULTIPLY:
     case TOKEN_DIVIDE:
@@ -233,9 +234,7 @@ static int reduce_binary(const psa_item_t *l, token_type op,
             return SEM_ERROR_TYPE;
         }
         *type = num_type;
-        // CODEGEN: pri smisenych typech prevest Int operand (INT2FLOATS;
-        // levy lezi pod vrcholem -> pres docasnou promennou), pak ADDS / SUBS /
-        // MULS, deleni DIVS (Double) nebo IDIVS (Int)
+        // CODEGEN
         return OK;
 
     case TOKEN_LT:
@@ -247,7 +246,7 @@ static int reduce_binary(const psa_item_t *l, token_type op,
             return SEM_ERROR_TYPE;
         }
         *type = BOOL;
-        // CODEGEN: LTS / GTS, <= a >= jako negace opacneho (GTS + NOTS)
+        // CODEGEN
         return OK;
 
     case TOKEN_EQ:
@@ -257,7 +256,7 @@ static int reduce_binary(const psa_item_t *l, token_type op,
             return SEM_ERROR_TYPE;
         }
         *type = BOOL;
-        // CODEGEN: EQS, != jako EQS + NOTS
+        // CODEGEN
         return OK;
 
     default:
@@ -265,7 +264,7 @@ static int reduce_binary(const psa_item_t *l, token_type op,
     }
 }
 
-// Najde zarazku, odebere pravou stranu pravidla a nahradi ji neterminalem E
+// Najde zarazku, odebere pravou stranu pravidla a nahradi E
 static int reduce(parser_t *p, vector_t *stack)
 {
     size_t h = vector_find_last(stack, is_handle);
@@ -279,31 +278,33 @@ static int reduce(parser_t *p, vector_t *stack)
         return SYN_ERROR;
     }
 
-    // Prevezmeme polozky pravidla (vcetne vlastnictvi retezcu)
+    // Prevezmeme polozky pravidla
     psa_item_t rhs[3];
     for (size_t i = count; i > 0; i--)
     {
         vector_pop(stack, &rhs[i - 1]);
     }
-    vector_pop(stack, NULL); // zarazka
+    vector_pop(stack, NULL);
 
+    // semanticka akce jen ve 2. pruchodu
+    bool sem = parser_semantic(p);
     data_type type = UNKNOWN;
     int res = SYN_ERROR;
 
     if (count == 1 && rhs[0].kind == PSA_TERM && rhs[0].sym == PSA_ID)
     {
-        res = reduce_operand(p, &rhs[0], &type);
+        res = sem ? reduce_operand(p, &rhs[0], &type) : OK;
     }
     else if (count == 2 && rhs[0].kind == PSA_TERM && rhs[0].sym == PSA_LPAR &&
              rhs[1].kind == PSA_TERM && rhs[1].sym == PSA_RPAR)
     {
-        type = UNIT; // CODEGEN: PUSHS hodnoty () (reprezentace Unit)
+        type = UNIT; // CODEGEN
         res = OK;
     }
     else if (count == 2 && rhs[0].kind == PSA_TERM && rhs[0].sym == PSA_UMINUS &&
              rhs[1].kind == PSA_NONTERM)
     {
-        res = reduce_unary(&rhs[1], &type);
+        res = sem ? reduce_unary(&rhs[1], &type) : OK;
     }
     else if (count == 3 && rhs[0].kind == PSA_TERM && rhs[0].sym == PSA_LPAR &&
              rhs[1].kind == PSA_NONTERM &&
@@ -315,13 +316,9 @@ static int reduce(parser_t *p, vector_t *stack)
     else if (count == 3 && rhs[0].kind == PSA_NONTERM &&
              rhs[1].kind == PSA_TERM && rhs[2].kind == PSA_NONTERM)
     {
-        res = reduce_binary(&rhs[0], rhs[1].tok, &rhs[2], &type);
+        res = sem ? reduce_binary(&rhs[0], rhs[1].tok, &rhs[2], &type) : OK;
     }
 
-    for (size_t i = 0; i < count; i++)
-    {
-        item_free(&rhs[i]);
-    }
     if (res != OK)
     {
         return res;
@@ -331,53 +328,123 @@ static int reduce(parser_t *p, vector_t *stack)
     return vector_push(stack, &e) ? OK : INT_ERROR;
 }
 
-/* ---------------------------------------------------------------------------
- * Hlavni smycka
- * ------------------------------------------------------------------------- */
-
-// Presune aktualni token na zasobnik a posune se na dalsi
+// hlavni smycka
 static int shift(parser_t *p, vector_t *stack, psa_sym sym, int *depth)
 {
-    psa_item_t item = {.kind = PSA_TERM, .sym = sym, .tok = p->cur.type,
-                       .val = p->cur.value};
+    psa_item_t item = {.kind = PSA_TERM, .sym = sym, .tok = p->cur->tok.type, .val = p->cur->tok.value};
     if (!vector_push(stack, &item))
     {
         return INT_ERROR;
     }
-    // Hodnotu ted vlastni zasobnik
-    if (owns_string(p->cur.type))
-    {
-        p->cur.value.str_val = NULL;
-    }
 
-    // Zanoreni zavorek sdilime s parserem kvuli koncum radku v zavorkach
     if (sym == PSA_LPAR)
     {
         (*depth)++;
-        p->paren_depth++;
     }
     else if (sym == PSA_RPAR)
     {
         (*depth)--;
-        p->paren_depth--;
     }
     return parser_advance(p);
 }
 
-static int psa_run(parser_t *p, vector_t *stack, data_type *type)
+// E -> E . id (VALMEM): typ vysledku clenu
+static int member_type(const char *name, data_type recv, data_type *type)
+{
+    if (recv == BOOL)
+    {
+        return SEM_ERROR_TYPE;
+    }
+    if (strcmp(name, "toString") == 0)
+    {
+        *type = STRING; // CODEGEN
+        return OK;
+    }
+    data_type need;
+    if (strcmp(name, "toInt") == 0)
+    {
+        need = DOUBLE;
+        *type = INT;
+    }
+    else if (strcmp(name, "floor") == 0)
+    {
+        need = DOUBLE;
+        *type = DOUBLE;
+    }
+    else if (strcmp(name, "length") == 0)
+    {
+        need = STRING;
+        *type = INT;
+    }
+    else
+    {
+        return SEM_ERROR_UNDEF;
+    }
+    return (recv == UNKNOWN || recv == need) ? OK : SEM_ERROR_TYPE;
+}
+
+static int apply_member(parser_t *p, vector_t *stack)
+{
+    psa_item_t *top = VECTOR_TOP_AS(stack, psa_item_t);
+    if (top->kind != PSA_NONTERM)
+    {
+        return reduce(p, stack);
+    }
+    TRY(parser_advance(p)); // .
+    if (p->cur->tok.type != TOKEN_IDENTIFIER)
+    {
+        return SYN_ERROR;
+    }
+    if (parser_semantic(p))
+    {
+        TRY(member_type(p->cur->tok.value.str_val, top->type, &top->type));
+    }
+    return parser_advance(p);
+}
+
+// E6: shift operandu
+static int shift_call(parser_t *p, vector_t *stack, const char *name)
+{
+    psa_item_t item = {.kind = PSA_TERM, .sym = PSA_ID, .tok = TOKEN_IDENTIFIER, .is_call = true};
+    TRY(parser_parse_call(p, name, &item.type));
+    return vector_push(stack, &item) ? OK : INT_ERROR;
+}
+
+// Pripravi zasobnik: vlozi dno $
+static int psa_start(parser_t *p, vector_t *stack, const ptoken *first,
+                     bool *prev_operand)
+{
+    // TODO
+    (void)p;
+    (void)stack;
+    (void)first;
+    *prev_operand = false;
+    return OK;
+}
+
+static int psa_run(parser_t *p, vector_t *stack, const ptoken *first,
+                   data_type *type)
 {
     int depth = 0;
-    bool prev_operand = false;
-
-    psa_item_t bottom = {.kind = PSA_TERM, .sym = PSA_END, .tok = TOKEN_EOF};
-    if (!vector_push(stack, &bottom))
-    {
-        return INT_ERROR;
-    }
+    bool prev_operand;
+    TRY(psa_start(p, stack, first, &prev_operand));
 
     while (true)
     {
-        psa_sym in = input_symbol(&p->cur, depth, prev_operand);
+        if (EXT_VALMEM && prev_operand && p->cur->tok.type == TOKEN_DOT)
+        {
+            TRY(apply_member(p, stack));
+            continue;
+        }
+
+        psa_sym in = input_symbol(&p->cur->tok, depth, prev_operand);
+        bool call = in == PSA_ID && p->cur->tok.type == TOKEN_IDENTIFIER &&
+                    parser_peek(p)->tok.type == TOKEN_LPAREN;
+        if (call && !EXT_FUNEXP)
+        {
+            return SYN_ERROR;
+        }
+
         size_t top_index = vector_find_last(stack, is_terminal);
         psa_sym top = VECTOR_AT_AS(stack, top_index, psa_item_t)->sym;
 
@@ -390,7 +457,16 @@ static int psa_run(parser_t *p, vector_t *stack, data_type *type)
             {
                 return INT_ERROR;
             }
-            TRY(shift(p, stack, in, &depth));
+            if (call)
+            {
+                const char *name = p->cur->tok.value.str_val;
+                TRY(parser_advance(p));
+                TRY(shift_call(p, stack, name));
+            }
+            else
+            {
+                TRY(shift(p, stack, in, &depth));
+            }
             prev_operand = in == PSA_ID || in == PSA_RPAR;
             break;
         }
@@ -402,7 +478,7 @@ static int psa_run(parser_t *p, vector_t *stack, data_type *type)
             TRY(reduce(p, stack));
             break;
         case 'A':
-            // Na zasobniku musi zbyt prave $ E
+            // Na zasobniku musi zbyt $ E
             if (vector_size(stack) != 2)
             {
                 return SYN_ERROR;
@@ -415,14 +491,25 @@ static int psa_run(parser_t *p, vector_t *stack, data_type *type)
     }
 }
 
-int parse_expression(parser_t *p, data_type *type)
+// Spolecny zaklad vstupnich bodu
+static int psa_parse(parser_t *p, const ptoken *first, data_type *type)
 {
     vector_t stack;
     if (!vector_init(&stack, sizeof(psa_item_t)))
     {
         return INT_ERROR;
     }
-    int res = psa_run(p, &stack, type);
-    vector_free_with(&stack, item_free);
+    int res = psa_run(p, &stack, first, type);
+    vector_free(&stack);
     return res;
+}
+
+int parse_expression(parser_t *p, data_type *type)
+{
+    return psa_parse(p, NULL, type);
+}
+
+int parse_expression_rest(parser_t *p, const ptoken *first, data_type *type)
+{
+    return psa_parse(p, first, type);
 }

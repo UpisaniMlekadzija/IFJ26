@@ -40,6 +40,9 @@ static const struct {
     {"val", TOKEN_VAL},
     {"var", TOKEN_VAR},
     {"while", TOKEN_WHILE},
+    {"Boolean", TOKEN_BOOLEAN},
+    {"true", TOKEN_TRUE},
+    {"false", TOKEN_FALSE},
     {NULL, TOKEN_IDENTIFIER}
 };
 
@@ -350,6 +353,22 @@ static int read_operator(token *tok, int c) {
     case ';':
         tok->type = TOKEN_SEMICOLON;
         break;
+    case '&':
+        next = getchar();
+        if (next != '&')
+            return LEX_ERROR;
+        else {
+            tok->type = TOKEN_AND;
+        }
+        break;
+    case '|':
+        next = getchar();
+        if (next != '|')
+            return LEX_ERROR;
+        else {
+            tok->type = TOKEN_OR;
+        }
+        break;
     case '=':
         next = getchar();
         if (next == '=') {
@@ -361,9 +380,12 @@ static int read_operator(token *tok, int c) {
         break;
     case '!':
         next = getchar();
-        if (next != '=')
-            return LEX_ERROR;
-        tok->type = TOKEN_NEQ;
+        if (next == '=') {
+            tok->type = TOKEN_NEQ;
+        } else {
+            tok->type = TOKEN_NEG;
+            ungetc(next, stdin);
+        }
         break;
     case '<':
         next = getchar();
@@ -501,6 +523,12 @@ static const char *token_names[] = {
     "TOKEN_IF",
     "TOKEN_IMPORT",
     "TOKEN_INT_TYPE",
+    "TOKEN_BOOLEAN",
+    "TOKEN_TRUE",
+    "TOKEN_FALSE",
+    "TOKEN_NEG",
+    "TOKEN_AND",
+    "TOKEN_OR",
     "TOKEN_RETURN",
     "TOKEN_STRING_TYPE",
     "TOKEN_THEN",
