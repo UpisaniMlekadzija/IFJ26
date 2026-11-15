@@ -370,11 +370,6 @@ static bool type_assignable(data_type target, data_type value)
     {
         return false;
     }
-    // TODO: odvozeny navratovy typ funkce zatim neznamy
-    if (target == UNKNOWN || value == UNKNOWN)
-    {
-        return true;
-    }
     return target == value || (target == DOUBLE && value == INT);
 }
 
@@ -510,8 +505,14 @@ static int sem_call_begin(parser_t *p, const char *name, call_ctx_t *call)
     {
         return OK;
     }
-    call->fn = semantic_find_function(&p->sem, name);
-    return call->fn != NULL ? OK : SEM_ERROR_UNDEF;
+    func_info_t *fn = semantic_find_function(&p->sem, name);
+    if (fn == NULL)
+    {
+        return SEM_ERROR_UNDEF;
+    }
+    TRY(parser_infer_return(p, fn));
+    call->fn = fn;
+    return OK;
 }
 
 // Volani: zacatek seznamu argumentu
@@ -569,6 +570,43 @@ static int sem_call_end(const call_ctx_t *call, data_type *type)
         return SEM_ERROR_ARGS; // chybi seznam argumentu
     }
     *type = call->fn != NULL ? call->fn->ret_type : UNKNOWN;
+    return OK;
+}
+
+static bool is_unit(const block_result_t *r)
+{
+    return !r->returns && !r->if_value && r->type == UNIT;
+}
+
+static int sem_function_end(parser_t *p, const block_result_t *res, bool is_main)
+{
+    if (!parser_semantic(p))
+    {
+        return OK;
+    }
+    func_info_t *fn = p->cur_fn;
+    if (fn->explicit_ret)
+    {
+        if (fn->ret_type == UNIT || res->returns)
+        {
+            return OK; // Unit: hodnota se zahodi; jinak vsechny cesty vraceji
+        }
+        if (res->if_value || !type_assignable(fn->ret_type, res->type))
+        {
+            return SEM_ERROR_TYPE;
+        }
+        return OK;
+    }
+    // Bez uvedeneho typu: odvodit z tela (return tu byt nemuze, hlida ho parse_ret_val)
+    if (res->if_value || res->type == BOOL)
+    {
+        return SEM_ERROR_TYPE;
+    }
+    if (is_main && res->type != UNIT)
+    {
+        return SEM_ERROR_TYPE;
+    }
+    fn->ret_type = res->type;
     return OK;
 }
 
@@ -743,21 +781,20 @@ static int parse_param_lists(parser_t *p, size_t *param_count)
     }
 }
 
-static int parse_block(parser_t *p);
+static int parse_block(parser_t *p, block_result_t *res);
 
 // 25  <func_body> -> EOL <block>
 // 26  <func_body> -> <expr> EOL
-static int parse_func_body(parser_t *p)
+static int parse_func_body(parser_t *p, block_result_t *res)
 {
     if (p->cur->tok.type == TOKEN_EOL) // 25
     {
         TRY(parser_advance(p));
-        return parse_block(p);
+        return parse_block(p, res);
     }
-    // 26: token, ktery nezacina vyraz, odmitne PSA
-    data_type type;
-    TRY(parse_expression(p, &type));
-    // TODO (semantika): typ jednoradkoveho tela vs. navratovy typ funkce
+    // 26
+    *res = (block_result_t){.type = UNKNOWN};
+    TRY(parse_expression(p, &res->type));
     return expect(p, TOKEN_EOL);
 }
 
@@ -769,24 +806,63 @@ static int parse_function(parser_t *p)
     size_t param_count = 0;
     bool has_type;
     data_type ret_type;
+    block_result_t res;
 
+    size_t start = p->pos; // zacatek definice (pro odvozeni navratoveho typu)
     TRY(parse_main_annot(p, &is_main));
     TRY(expect(p, TOKEN_DEF));
     TRY(take_identifier(p, &name));
+    p->cur_fn = parser_semantic(p) ? semantic_find_function(&p->sem, name) : NULL;
     TRY(register_function(p, name));
+    if (p->pass == PASS_SIGNATURES && p->reg_func != VECTOR_NPOS)
+    {
+        semantic_set_body(&p->sem, p->reg_func, start);
+    }
     TRY(scope_push(p)); // rozsah parametru (telo-blok ma vlastni vnoreny)
     TRY(parse_param_lists(p, &param_count));
     TRY(parse_opt_type(p, &has_type, &ret_type));
     finish_signature(p, is_main, param_count, has_type, ret_type);
     TRY(expect(p, TOKEN_ASSIGN));
-
-    if (p->pass == PASS_SIGNATURES && p->reg_func != VECTOR_NPOS)
-    {
-        semantic_set_body(&p->sem, p->reg_func, p->pos); // pro odvozeni navratoveho typu
-    }
-    TRY(parse_func_body(p));
+    TRY(parse_func_body(p, &res));
+    TRY(sem_function_end(p, &res, is_main));
     scope_pop(p);
     return OK;
+}
+
+// Odvodi navratovy typ funkce bez uvedeneho typu (2. pruchod, na pozadani):
+// projde jeji definici znovu a vrati se zpet. Rekurze bez typu je chyba 6.
+int parser_infer_return(parser_t *p, func_info_t *fn)
+{
+    if (!parser_semantic(p) || fn->builtin || fn->explicit_ret || fn->ret_type != UNKNOWN)
+    {
+        return OK; // typ je znamy
+    }
+    if (fn->inferring)
+    {
+        return SEM_ERROR_TYPE; // rekurze bez uvedeneho navratoveho typu
+    }
+
+    // Ulozit stav a prejit na definici funkce s prazdnymi rozsahy
+    size_t saved_pos = p->pos;
+    func_info_t *saved_fn = p->cur_fn;
+    vector_t saved_scopes = p->scopes;
+    vector_init(&p->scopes, sizeof(struct symtbl *));
+    fn->inferring = true;
+    p->inferring++;
+    p->pos = fn->body_pos;
+    p->cur = ptoken_at(p, p->pos);
+
+    int res = parse_function(p);
+
+    // Obnovit stav (i pri chybe)
+    vector_free_with(&p->scopes, scope_free);
+    p->scopes = saved_scopes;
+    p->pos = saved_pos;
+    p->cur = ptoken_at(p, saved_pos);
+    p->cur_fn = saved_fn;
+    fn->inferring = false;
+    p->inferring--;
+    return res;
 }
 
 // 3  <func_list> -> <function> <func_list>
@@ -823,84 +899,101 @@ static int parse_program_body(parser_t *p)
     return OK;
 }
 
-static int parse_stmt_line(parser_t *p);
-
+static int parse_stmt_line(parser_t *p, block_result_t *res);
 // 28  <block_n> -> <stmt_line> <block_n>
 // 29  <block_n> -> eps
-static int parse_block_n(parser_t *p)
+static int parse_block_n(parser_t *p, block_result_t *res)
 {
     if (p->cur->tok.type == TOKEN_DEDENT) // 29: konec bloku
     {
         return OK;
     }
-    TRY(parse_stmt_line(p));
-    return parse_block_n(p);
+    // 28: neplatny zacatek prikazu odmitne parse_stmt_line (resp. PSA)
+    TRY(parse_stmt_line(p, res));
+    return parse_block_n(p, res);
 }
 
 // 27  <block> -> INDENT <stmt_line> <block_n> DEDENT
-static int parse_block(parser_t *p)
+static int parse_block(parser_t *p, block_result_t *res)
 {
     TRY(expect(p, TOKEN_INDENT)); // chybi-li, je blok prazdny -> chyba 2
     TRY(scope_push(p));
-    TRY(parse_stmt_line(p));
-    TRY(parse_block_n(p));
+    TRY(parse_stmt_line(p, res));
+    TRY(parse_block_n(p, res));
     TRY(expect(p, TOKEN_DEDENT));
     scope_pop(p);
     return OK;
 }
-
 // 46  <if> -> IF <expr> THEN EOL <block> ELSE EOL <block>
-static int parse_if(parser_t *p)
+static int parse_if(parser_t *p, block_result_t *res)
 {
     data_type type;
+    block_result_t then_res;
+    block_result_t else_res;
     TRY(expect(p, TOKEN_IF));
     TRY(parse_expression(p, &type));
     TRY(sem_condition(p, type));
     TRY(expect(p, TOKEN_THEN));
     TRY(expect(p, TOKEN_EOL));
-    TRY(parse_block(p));
-    TRY(expect(p, TOKEN_ELSE));
+    TRY(parse_block(p, &then_res));
+    TRY(expect(p, TOKEN_ELSE)); // zarovnani s if zajistuji DEDENTy
     TRY(expect(p, TOKEN_EOL));
-    return parse_block(p);
-}
+    TRY(parse_block(p, &else_res));
 
+    res->type = UNIT;
+    res->returns = then_res.returns && else_res.returns;
+    res->if_value = !res->returns && !(is_unit(&then_res) && is_unit(&else_res));
+    return OK;
+}
 // 47  <while> -> WHILE <expr> DO EOL <block>
-static int parse_while(parser_t *p)
+static int parse_while(parser_t *p, block_result_t *res)
 {
     data_type type;
+    block_result_t body_res;
     TRY(expect(p, TOKEN_WHILE));
     TRY(parse_expression(p, &type));
     TRY(sem_condition(p, type));
     TRY(expect(p, TOKEN_DO));
     TRY(expect(p, TOKEN_EOL));
-    return parse_block(p);
+    TRY(parse_block(p, &body_res));
+    *res = (block_result_t){.type = UNIT};
+    return OK;
 }
 
 // 44  <ret_val> -> <expr>
 // 45  <ret_val> -> eps
 static int parse_ret_val(parser_t *p)
 {
+    bool sem = parser_semantic(p);
+    if (sem && !p->cur_fn->explicit_ret)
+    {
+        return SEM_ERROR_TYPE;
+    }
     switch (p->cur->tok.type)
     {
-    case TOKEN_EOL: // 45
+    case TOKEN_EOL:
     case TOKEN_SEMICOLON:
-        // TODO (semantika): samostatny return jen ve funkci s explicitnim Unit
-        return OK;
-    default: // 44
+        return (sem && p->cur_fn->ret_type != UNIT) ? SEM_ERROR_TYPE : OK;
+    default:
     {
         data_type type;
-        // TODO (semantika): kontrola proti navratovemu typu funkce
-        return parse_expression(p, &type);
+        TRY(parse_expression(p, &type));
+        if (sem && p->cur_fn->ret_type != UNIT && !type_assignable(p->cur_fn->ret_type, type))
+        {
+            return SEM_ERROR_TYPE;
+        }
+        return OK;
     }
     }
 }
 
 // 42  <stmt_id> -> ASSIGN <expr>
 // 43  <stmt_id> -> <expr_rest>
-static int parse_stmt_id(parser_t *p, const ptoken *first)
+static int parse_stmt_id(parser_t *p, const ptoken *first, block_result_t *res)
 {
     data_type type;
-    if (p->cur->tok.type == TOKEN_ASSIGN) // 42: prirazeni
+    *res = (block_result_t){.type = UNIT};
+    if (p->cur->tok.type == TOKEN_ASSIGN)
     {
         data_type target;
         TRY(sem_assign_target(p, first->tok.value.str_val, &target));
@@ -908,8 +1001,7 @@ static int parse_stmt_id(parser_t *p, const ptoken *first)
         TRY(parse_expression(p, &type));
         return sem_assign_value(p, target, type);
     }
-    // 43: vyraz zacinajici identifikatorem (volani, x.length, x + 1, ...)
-    return parse_expression_rest(p, first, &type);
+    return parse_expression_rest(p, first, &res->type);
 }
 
 // 37  <stmt> -> VAL IDENTIFIER <opt_type> ASSIGN <expr>
@@ -917,12 +1009,13 @@ static int parse_stmt_id(parser_t *p, const ptoken *first)
 // 39  <stmt> -> RETURN <ret_val>
 // 40  <stmt> -> IDENTIFIER <stmt_id>
 // 41  <stmt> -> <expr_nid>
-static int parse_stmt(parser_t *p)
+static int parse_stmt(parser_t *p, block_result_t *res)
 {
+    *res = (block_result_t){.type = UNIT};
     switch (p->cur->tok.type)
     {
-    case TOKEN_VAL: // 37
-    case TOKEN_VAR: // 38
+    case TOKEN_VAL:
+    case TOKEN_VAR:
     {
         id_type kind = p->cur->tok.type == TOKEN_VAL ? VAL : VAR;
         const char *name;
@@ -936,45 +1029,44 @@ static int parse_stmt(parser_t *p)
         TRY(parse_expression(p, &init_type));
         return sem_var_def(p, name, kind, has_type, var_type, init_type);
     }
-    case TOKEN_RETURN: // 39
+    case TOKEN_RETURN:
+        res->returns = true;
         TRY(parser_advance(p));
         return parse_ret_val(p);
-    case TOKEN_IDENTIFIER: // 40
+    case TOKEN_IDENTIFIER:
     {
         const ptoken *first = p->cur;
         TRY(parser_advance(p));
-        return parse_stmt_id(p, first);
+        return parse_stmt_id(p, first, res);
     }
-    default: // 41: <expr_nid>; token, ktery nezacina vyraz, odmitne PSA
-    {
-        data_type type;
-        return parse_expression(p, &type);
-    }
+    default:
+        return parse_expression(p, &res->type);
     }
 }
-static int parse_stmt_n(parser_t *p);
+
+static int parse_stmt_n(parser_t *p, block_result_t *res);
 
 // 35  <stmt_after_semi> -> <stmt> <stmt_n>
 // 36  <stmt_after_semi> -> eps
-static int parse_stmt_after_semi(parser_t *p)
+static int parse_stmt_after_semi(parser_t *p, block_result_t *res)
 {
-    if (p->cur->tok.type == TOKEN_EOL) // 36: koncovy strednik
+    if (p->cur->tok.type == TOKEN_EOL) // 36: koncovy strednik (res zustava z posledniho prikazu)
     {
         return OK;
     }
-    TRY(parse_stmt(p)); // 35
-    return parse_stmt_n(p);
+    TRY(parse_stmt(p, res)); // 35
+    return parse_stmt_n(p, res);
 }
 
 // 33  <stmt_n> -> SEMICOLON <stmt_after_semi>
 // 34  <stmt_n> -> eps
-static int parse_stmt_n(parser_t *p)
+static int parse_stmt_n(parser_t *p, block_result_t *res)
 {
     switch (p->cur->tok.type)
     {
     case TOKEN_SEMICOLON: // 33
         TRY(parser_advance(p));
-        return parse_stmt_after_semi(p);
+        return parse_stmt_after_semi(p, res);
     case TOKEN_EOL: // 34
         return OK;
     default:
@@ -985,17 +1077,17 @@ static int parse_stmt_n(parser_t *p)
 // 30  <stmt_line> -> <if>
 // 31  <stmt_line> -> <while>
 // 32  <stmt_line> -> <stmt> <stmt_n> EOL
-static int parse_stmt_line(parser_t *p)
+static int parse_stmt_line(parser_t *p, block_result_t *res)
 {
     switch (p->cur->tok.type)
     {
     case TOKEN_IF: // 30
-        return parse_if(p);
+        return parse_if(p, res);
     case TOKEN_WHILE: // 31
-        return parse_while(p);
+        return parse_while(p, res);
     default: // 32
-        TRY(parse_stmt(p));
-        TRY(parse_stmt_n(p));
+        TRY(parse_stmt(p, res));
+        TRY(parse_stmt_n(p, res));
         return expect(p, TOKEN_EOL);
     }
 }

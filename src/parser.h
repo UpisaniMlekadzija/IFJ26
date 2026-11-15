@@ -44,16 +44,26 @@ typedef enum
 // Stav parseru sdileny s precedencni analyzou vyrazu (PSA)
 typedef struct
 {
-    vector_t tokens;    // ptoken; cely vstup vc. INDENT / DEDENT
-    size_t pos;         // index aktualniho tokenu
-    const ptoken *cur;  // aktualni token
-    parser_pass_t pass; // aktualni pruchod
-    semantic_t sem;     // signatury funkci (vc. vestavenych)
-    size_t reg_func;    // 1. pruchod: index registrovane funkce, jinak VECTOR_NPOS
-    vector_t scopes;    // 2. pruchod: zasobnik rozsahu platnosti (struct symtbl *)
-    int main_count;     // pocet funkci s anotaci @main
-    int deferred;       // prvni semanticka chyba nalezena v 1. pruchodu
+    vector_t tokens;     // ptoken; cely vstup vc. INDENT / DEDENT
+    size_t pos;          // index aktualniho tokenu
+    const ptoken *cur;   // aktualni token
+    parser_pass_t pass;  // aktualni pruchod
+    semantic_t sem;      // signatury funkci (vc. vestavenych)
+    size_t reg_func;     // 1. pruchod: index registrovane funkce, jinak VECTOR_NPOS
+    vector_t scopes;     // 2. pruchod: zasobnik rozsahu platnosti (struct symtbl *)
+    int main_count;      // pocet funkci s anotaci @main
+    int deferred;        // prvni semanticka chyba nalezena v 1. pruchodu
+    func_info_t *cur_fn; // druhy pruchod, prave zpracovana funkce
+    int inferring;       // probiha odvozeni navratoveho typu
 } parser_t;
+
+// Vysledek bloku
+typedef struct
+{
+    data_type type; // typ vysledku (UNIT u prikazu bez hodnoty)
+    bool returns;   // vsechny cesty konci prikazem return
+    bool if_value;  // konci if, jehoz vetve nejsou vsechny Unit
+} block_result_t;
 
 // Provede analyzu celeho programu ze stdin, vraci kod z error.h
 int parse_program(void);
@@ -72,5 +82,9 @@ symbol *parser_find_var(parser_t *p, const char *name);
 
 // <call> -> IDENTIFIER <arg_lists> (pravidlo 48); vola PSA (E6).
 int parser_parse_call(parser_t *p, const char *name, data_type *type);
+
+// Odvodi navratovy typ funkce bez uvedeneho typu (2. pruchod, na pozadani).
+// Rekurze bez uvedeneho typu vrati SEM_ERROR_TYPE.
+int parser_infer_return(parser_t *p, func_info_t *fn);
 
 #endif // PARSER_H

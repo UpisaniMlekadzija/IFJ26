@@ -153,6 +153,7 @@ static int resolve_identifier(parser_t *p, const char *name, data_type *type)
     {
         return SEM_ERROR_ARGS;
     }
+    TRY(parser_infer_return(p, fn)); // navratovy typ musi byt znamy
     *type = fn->ret_type;
     return OK;
 }
@@ -187,7 +188,7 @@ static int reduce_operand(parser_t *p, const psa_item_t *i, data_type *type)
 // E -> - E
 static int reduce_unary(const psa_item_t *e, data_type *type)
 {
-    if (e->type != UNKNOWN && !is_numeric(e->type))
+    if (!is_numeric(e->type))
     {
         return SEM_ERROR_TYPE;
     }
@@ -197,8 +198,7 @@ static int reduce_unary(const psa_item_t *e, data_type *type)
 
 // E -> E op E
 // fallthrough
-static int reduce_binary(const psa_item_t *l, token_type op,
-                         const psa_item_t *r, data_type *type)
+static int reduce_binary(const psa_item_t *l, token_type op, const psa_item_t *r, data_type *type)
 {
     data_type lt = l->type;
     data_type rt = r->type;
@@ -206,13 +206,6 @@ static int reduce_binary(const psa_item_t *l, token_type op,
     if (lt == BOOL || rt == BOOL)
     {
         return SEM_ERROR_TYPE;
-    }
-    bool relational = op == TOKEN_LT || op == TOKEN_LTE || op == TOKEN_GT || op == TOKEN_GTE || op == TOKEN_EQ || op == TOKEN_NEQ;
-
-    if (lt == UNKNOWN || rt == UNKNOWN)
-    {
-        *type = relational ? BOOL : UNKNOWN;
-        return OK;
     }
 
     bool numeric = is_numeric(lt) && is_numeric(rt);
@@ -223,9 +216,10 @@ static int reduce_binary(const psa_item_t *l, token_type op,
     case TOKEN_PLUS:
         if (lt == STRING && rt == STRING)
         {
-            *type = STRING;
+            *type = STRING; // CODEGEN: konkatenace
             return OK;
         }
+        // fallthrough
     case TOKEN_MINUS:
     case TOKEN_MULTIPLY:
     case TOKEN_DIVIDE:
@@ -234,7 +228,7 @@ static int reduce_binary(const psa_item_t *l, token_type op,
             return SEM_ERROR_TYPE;
         }
         *type = num_type;
-        // CODEGEN
+        // CODEGEN: pripadne INT2FLOAT operandu, pak ADDS / SUBS / MULS / DIVS / IDIVS
         return OK;
 
     case TOKEN_LT:
@@ -246,7 +240,7 @@ static int reduce_binary(const psa_item_t *l, token_type op,
             return SEM_ERROR_TYPE;
         }
         *type = BOOL;
-        // CODEGEN
+        // CODEGEN: LTS / GTS, <= a >= jako negace opacneho
         return OK;
 
     case TOKEN_EQ:
@@ -256,7 +250,7 @@ static int reduce_binary(const psa_item_t *l, token_type op,
             return SEM_ERROR_TYPE;
         }
         *type = BOOL;
-        // CODEGEN
+        // CODEGEN: EQS, != jako EQS + NOTS
         return OK;
 
     default:
@@ -357,7 +351,7 @@ static int member_type(const char *name, data_type recv, data_type *type)
     }
     if (strcmp(name, "toString") == 0)
     {
-        *type = STRING; // CODEGEN
+        *type = STRING; // CODEGEN: stejne jako toStr
         return OK;
     }
     data_type need;
@@ -380,7 +374,7 @@ static int member_type(const char *name, data_type recv, data_type *type)
     {
         return SEM_ERROR_UNDEF;
     }
-    return (recv == UNKNOWN || recv == need) ? OK : SEM_ERROR_TYPE;
+    return recv == need ? OK : SEM_ERROR_TYPE;
 }
 
 static int apply_member(parser_t *p, vector_t *stack)
