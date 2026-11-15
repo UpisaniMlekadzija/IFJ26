@@ -1,3 +1,4 @@
 *.o
 *.exe
 /ifj26
+/ifj26-tokens

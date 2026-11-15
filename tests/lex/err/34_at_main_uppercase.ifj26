@@ -1,0 +1,4 @@
+import ifj26.*
+
+@Main def run(): Unit =
+  print(1)

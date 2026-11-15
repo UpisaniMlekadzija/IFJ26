@@ -1,0 +1,4 @@
+import ifj26.*
+
+@main def run(): Unit =
+  print(" !#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_`abcdefghijklmnopqrstuvwxyz{|}~")

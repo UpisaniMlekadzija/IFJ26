@@ -17,6 +17,12 @@ typedef enum {
     TOKEN_IF,
     TOKEN_IMPORT,
     TOKEN_INT_TYPE,
+    TOKEN_BOOLEAN,
+    TOKEN_TRUE,
+    TOKEN_FALSE,
+    TOKEN_NEG,
+    TOKEN_AND,
+    TOKEN_OR,
     TOKEN_RETURN,
     TOKEN_STRING_TYPE,
     TOKEN_THEN,
@@ -48,6 +54,8 @@ typedef enum {
     TOKEN_SEMICOLON,
     TOKEN_EOL,
     TOKEN_EOF,
+    TOKEN_INDENT,
+    TOKEN_DEDENT,
 } token_type;
 
 typedef union {
