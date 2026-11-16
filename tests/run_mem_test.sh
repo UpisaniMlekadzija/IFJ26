@@ -5,21 +5,22 @@
 #  2) zatezove vstupy (obrovsky identifikator, retezec, 100 000 vnorenych komentaru...)
 #  3) nahodne vstupy (fuzz) vcetne binarnich bajtu - nesmi spadnout
 #  4) selhani malloc/realloc - program musi vratit 99, ne spadnout
-# Spusteni z korene repa: tests/run_mem_tests.sh
-cd "$(dirname "$0")/.."
+# Spusteni (z libovolneho adresare):  bash tests/run_mem_test.sh
+# Na Merlinu nemusi byt sanitizery k dispozici; pak se kontroluji jen pady,
+# zaseknuti a selhani malloc (vypise se upozorneni).
+cd "$(dirname "$0")/.." || exit 99
+source tests/lib.sh
+check_line_endings tests/lex
 
-SRC=./src
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 pass=0; fail=0
 
-echo "== preklad se sanitizery"
-gcc -std=c11 -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer \
-    -o "$TMP/asan" "$SRC"/*.c || { echo "preklad selhal"; exit 99; }
-gcc -std=c11 -g -O0 -o "$TMP/plain" "$SRC"/*.c || exit 99
-
-export ASAN_OPTIONS=detect_leaks=1
-export UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1
+echo "== preklad lexeru"
+detect_sanitizers
+# shellcheck disable=SC2086
+build_lex_dump "$TMP/asan" -O1 $SAN_FLAGS || { echo "preklad selhal"; exit 99; }
+build_lex_dump "$TMP/plain" -O0 || exit 99
 
 # spusti soubor pod sanitizery; navratovy kod musi byt 0 nebo 1 a bez hlaseni
 check() {
@@ -77,7 +78,7 @@ void *malloc(size_t n){ static void *(*r)(size_t); if (!r) r = dlsym(RTLD_NEXT, 
 void *realloc(void *p, size_t n){ static void *(*r)(void *, size_t); if (!r) r = dlsym(RTLD_NEXT, "realloc");
   init(); if (failat > 0 && ++cnt == failat) return NULL; return r(p, n); }
 C
-gcc -shared -fPIC -o "$TMP/failmalloc.so" "$TMP/failmalloc.c" -ldl
+"$CC" -shared -fPIC -o "$TMP/failmalloc.so" "$TMP/failmalloc.c" -ldl
 for f in tests/lex/tokens/71_spec_factorial.ifj26 tests/lex/tokens/21_string_escapes.ifj26 "$S/long_string"; do
   bad=0
   for n in $(seq 1 150); do

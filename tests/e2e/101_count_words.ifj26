@@ -1,0 +1,21 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val s = "  the quick  brown fox "
+  val n = strLength(s)
+  var i = 0
+  var words = 0
+  var inWord = 0
+  while i < n do
+    val c = ord(s, i)
+    if c == 32 then
+      inWord = 0
+    else
+      if inWord == 0 then
+        words = words + 1
+        inWord = 1
+      else
+        ()
+    i = i + 1
+  print(words)
+  print("\n")

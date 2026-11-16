@@ -1,0 +1,17 @@
+import ifj26.*
+
+def add3(
+    a: Int,
+    b: Int,
+    c: Int,
+  ): Int =
+  a + b + c
+
+@main def run(): Unit =
+  val r = add3(
+    1,
+    20,
+    300,
+    )
+  print(r)
+  print("\n")

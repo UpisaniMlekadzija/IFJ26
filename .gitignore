@@ -3,3 +3,8 @@
 /ifj26
 .bsp/
 .scala-build/
+ic26int-linux-x86_64
+ifj26.scala
+*.code
+.bsp/
+.scala-build/

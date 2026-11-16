@@ -16,22 +16,25 @@
 #     - parser skoncil PRESNE na tokenu z X.stop (necetl dal, nez musel)
 #     - vse, co do te doby prevzal, odpovida zacatku vystupu lexeru
 #   vsude: parser nesmi volat lexer znovu po TOKEN_EOF
-#   vse bezi pod AddressSanitizerem (predavani vlastnictvi retezcu v tokenech)
+#   vse bezi pod AddressSanitizerem, pokud ho prekladac umi (na Merlinu
+#   nemusi; pak testy pobezi bez kontroly pameti a vypise se upozorneni)
 #
-# Spusteni z korene repa: tests/run_parser_tests.sh [filtr]
-cd "$(dirname "$0")/.."
+# Spusteni (z libovolneho adresare):  bash tests/run_parser_tests.sh [filtr]
+cd "$(dirname "$0")/.." || exit 99
+source tests/lib.sh
+check_line_endings tests/parser tests/lex/ok
 
 FILTER=${1:-}
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-SRCS=$(ls src/*.c | grep -v '/main\.c$')
+detect_sanitizers
+SRCS=$(project_sources)
 SRCS_NO_PARSER=$(echo "$SRCS" | grep -v '/parser\.c$')   # parser.c si vklada parse_trace.c
-FLAGS="-std=c11 -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -Isrc"
+FLAGS="-std=c11 -g -O1 $SAN_FLAGS -I$SRC_DIR"
 
-gcc $FLAGS -o "$TMP/parse" $SRCS_NO_PARSER tests/tools/parse_trace.c || { echo "preklad parseru selhal"; exit 99; }
-gcc $FLAGS -o "$TMP/lex" $SRCS tests/tools/lex_dump.c || { echo "preklad lexeru selhal"; exit 99; }
-export ASAN_OPTIONS=detect_leaks=1
-export UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1
+# shellcheck disable=SC2086
+"$CC" $FLAGS -o "$TMP/parse" $SRCS_NO_PARSER tests/tools/parse_trace.c || { echo "preklad parseru selhal"; exit 99; }
+build_lex_dump "$TMP/lex" -O1 || { echo "preklad lexeru selhal"; exit 99; }
 
 pass=0; fail=0
 strip() { sed 's/~TOKEN_EOL$/TOKEN_EOL/' "$1"; }

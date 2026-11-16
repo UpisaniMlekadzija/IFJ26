@@ -1,0 +1,10 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val a = strLength("a\tb\n")
+  print(a)
+  val b = strLength("\\\"")
+  print(b)
+  val c = strLength("""a\nb""")
+  print(c)
+  print("\n")

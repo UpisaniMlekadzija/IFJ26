@@ -1,0 +1,21 @@
+import ifj26.*
+
+def count(s: String, code: Int): Int =
+  var i = 0
+  var n = 0
+  val len = strLength(s)
+  while i < len do
+    val c = ord(s, i)
+    if c == code then
+      n = n + 1
+    else
+      ()
+    i = i + 1
+  n
+
+@main def run(): Unit =
+  val r = count("banana", 97)
+  print(r)
+  val z = count("", 97)
+  print(z)
+  print("\n")

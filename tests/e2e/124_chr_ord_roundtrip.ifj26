@@ -1,0 +1,12 @@
+import ifj26.*
+
+@main def run(): Unit =
+  var i = 32
+  var sum = 0
+  while i <= 126 do
+    val c = chr(i)
+    val o = ord(c, 0)
+    sum = sum + o
+    i = i + 1
+  print(sum)
+  print("\n")

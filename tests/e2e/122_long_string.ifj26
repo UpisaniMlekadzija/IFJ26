@@ -1,0 +1,11 @@
+import ifj26.*
+
+@main def run(): Unit =
+  var s = ""
+  var i = 0
+  while i < 1000 do
+    s = s + "x"
+    i = i + 1
+  val n = strLength(s)
+  print(n)
+  print("\n")

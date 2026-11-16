@@ -1,0 +1,12 @@
+import ifj26.*
+
+@main def run(): Unit =
+  if 1 + 2 * 3 == 7 then
+    print("ok")
+  else
+    print("no")
+  if 10 - 2 > 3 * 2 then
+    print("ok")
+  else
+    print("no")
+  print("\n")

@@ -1,0 +1,21 @@
+import ifj26.*
+
+def max(a: Int, b: Int): Int =
+  if a > b then
+    return a
+  else
+    return b
+
+def min(a: Int, b: Int): Int =
+  if a < b then
+    return a
+  else
+    return b
+
+@main def run(): Unit =
+  val x = max(3, 7)
+  print(x)
+  print(" ")
+  val y = min(3, 7)
+  print(y)
+  print("\n")

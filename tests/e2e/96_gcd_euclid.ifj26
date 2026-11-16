@@ -1,0 +1,17 @@
+import ifj26.*
+
+def gcd(a: Int, b: Int): Int =
+  if b == 0 then
+    return a
+  else
+    val q = a / b
+    val r = a - q * b
+    return gcd(b, r)
+
+@main def run(): Unit =
+  val x = gcd(1071, 462)
+  print(x)
+  print(" ")
+  val y = gcd(17, 0)
+  print(y)
+  print("\n")

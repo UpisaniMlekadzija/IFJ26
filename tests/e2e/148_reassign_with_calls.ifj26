@@ -1,0 +1,11 @@
+import ifj26.*
+
+def dbl(x: Int): Int = x * 2
+
+@main def run(): Unit =
+  var x = 1
+  x = dbl(x)
+  x = dbl(x)
+  x = dbl(x)
+  print(x)
+  print("\n")

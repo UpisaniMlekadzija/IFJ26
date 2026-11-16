@@ -1,0 +1,8 @@
+import ifj26.*
+
+def p() = print("x")
+
+@main def run(): Unit =
+  val u = p()
+  print(u)
+  print("\n")

@@ -1,0 +1,18 @@
+import ifj26.*
+
+def inc(x: Int) = x + 1
+
+def greet() = "ahoj"
+
+def half(x: Int) =
+  val y = x / 2
+  y
+
+@main def run(): Unit =
+  val a = inc(4)
+  print(a)
+  val s = greet()
+  print(s)
+  val h = half(9)
+  print(h)
+  print("\n")

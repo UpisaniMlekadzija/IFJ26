@@ -1,0 +1,5 @@
+import ifj26.*
+
+@main def run(): Int =
+  print(1)
+  0

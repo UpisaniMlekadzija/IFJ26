@@ -1,0 +1,24 @@
+import ifj26.*
+
+def upper(s: String): String =
+  val n = strLength(s)
+  var i = 0
+  var r = ""
+  while i < n do
+    var c = ord(s, i)
+    if c >= 97 then
+      if c <= 122 then
+        c = c - 32
+      else
+        ()
+    else
+      ()
+    val ch = chr(c)
+    r = r + ch
+    i = i + 1
+  r
+
+@main def run(): Unit =
+  val u = upper("Hello, World!")
+  print(u)
+  print("\n")

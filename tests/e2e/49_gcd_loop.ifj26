@@ -1,0 +1,18 @@
+import ifj26.*
+
+def gcd(x: Int, y: Int): Int =
+  var a = x
+  var b = y
+  while a != b do
+    if a > b then
+      a = a - b
+    else
+      b = b - a
+  a
+
+@main def run(): Unit =
+  val r = gcd(48, 18)
+  print(r)
+  val s = gcd(17, 5)
+  print(s)
+  print("\n")

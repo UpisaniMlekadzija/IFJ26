@@ -1,0 +1,18 @@
+import ifj26.*
+
+def isqrt(n: Int): Int =
+  var k = 0
+  while (k + 1) * (k + 1) <= n do
+    k = k + 1
+  k
+
+@main def run(): Unit =
+  val a = isqrt(1000000)
+  print(a)
+  print(" ")
+  val b = isqrt(99)
+  print(b)
+  print(" ")
+  val c = isqrt(0)
+  print(c)
+  print("\n")

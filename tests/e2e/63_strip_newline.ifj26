@@ -1,0 +1,26 @@
+import ifj26.*
+
+def strip(s: String): String =
+  val n = strLength(s)
+  if n == 0 then
+    return s
+  else
+    val last = n - 1
+    val c = ord(s, last)
+    if c == 10 then
+      return subStr(s, 0, last)
+    else
+      return s
+
+@main def run(): Unit =
+  val a = readLine()
+  val b = strip(a)
+  print("[")
+  print(b)
+  print("]")
+  val c = readLine()
+  val d = strip(c)
+  print("[")
+  print(d)
+  print("]")
+  print("\n")

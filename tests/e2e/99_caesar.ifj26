@@ -1,0 +1,22 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val s = "xyz abc"
+  val n = strLength(s)
+  var i = 0
+  var r = ""
+  while i < n do
+    var c = ord(s, i)
+    if c >= 97 then
+      c = c + 3
+      if c > 122 then
+        c = c - 26
+      else
+        ()
+    else
+      ()
+    val ch = chr(c)
+    r = r + ch
+    i = i + 1
+  print(r)
+  print("\n")

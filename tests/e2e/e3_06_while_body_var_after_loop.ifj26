@@ -1,0 +1,8 @@
+import ifj26.*
+
+@main def run(): Unit =
+  var i = 0
+  while i < 1 do
+    val z = 5
+    i = i + 1
+  print(z)

@@ -1,0 +1,9 @@
+import ifj26.*
+
+@main def run(): Unit =
+  var i = 126
+  while i < 130 do
+    print(i)
+    print(" ")
+    val c = chr(i)
+    i = i + 1

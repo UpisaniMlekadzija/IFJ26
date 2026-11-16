@@ -1,0 +1,8 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val a = 1 /* komentar
+    pres dva radky */
+  /* /* vnoreny */ */ val b = 2
+  print(a); print(b) // konec
+  print("\n")

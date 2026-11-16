@@ -1,0 +1,16 @@
+import ifj26.*
+
+def half(x: Double): Double = x / 2
+
+@main def run(): Unit =
+  var d = 1.5
+  d = 2
+  print(d)
+  print("\n")
+  val i = 5
+  val h = half(i)
+  print(h)
+  print("\n")
+  val e: Double = i
+  print(e)
+  print("\n")

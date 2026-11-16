@@ -1,0 +1,17 @@
+# Konce radku: v repu i pri checkoutu VZDY LF (Linux), i na Windows.
+*.c        text eol=lf
+*.h        text eol=lf
+*.sh       text eol=lf
+*.py       text eol=lf
+*.md       text eol=lf
+*.txt      text eol=lf
+Makefile   text eol=lf
+*.ifj26    text eol=lf
+*.code     text eol=lf
+*.rc       text eol=lf
+*.stop     text eol=lf
+# ocekavane vystupy a vstupy se porovnavaji bajt po bajtu -> nikdy neprevadet
+*.out      -text
+*.in       -text
+# tento test obsahuje CRLF schvalne
+tests/lex/sporne/12_crlf_line_endings.ifj26 -text

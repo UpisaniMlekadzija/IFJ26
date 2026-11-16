@@ -1,0 +1,27 @@
+import ifj26.*
+
+def isPal(s: String): Int =
+  val n = strLength(s)
+  var i = 0
+  var j = n - 1
+  while i < j do
+    val a = ord(s, i)
+    val b = ord(s, j)
+    if a != b then
+      return 0
+    else
+      ()
+    i = i + 1
+    j = j - 1
+  return 1
+
+@main def run(): Unit =
+  val a = isPal("abba")
+  print(a)
+  val b = isPal("abc")
+  print(b)
+  val c = isPal("")
+  print(c)
+  val d = isPal("a")
+  print(d)
+  print("\n")

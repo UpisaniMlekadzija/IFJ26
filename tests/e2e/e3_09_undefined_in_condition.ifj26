@@ -1,0 +1,7 @@
+import ifj26.*
+
+@main def run(): Unit =
+  if y > 0 then
+    print(1)
+  else
+    ()

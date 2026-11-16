@@ -1,0 +1,20 @@
+import ifj26.*
+
+def bin(x: Int): String =
+  var n = x
+  var s = ""
+  while n > 0 do
+    val q = n / 2
+    val d = n - q * 2
+    val ds = toStr(d)
+    s = ds + s
+    n = q
+  s
+
+@main def run(): Unit =
+  val a = bin(10)
+  print(a)
+  print(" ")
+  val b = bin(255)
+  print(b)
+  print("\n")

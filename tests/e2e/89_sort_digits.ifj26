@@ -1,0 +1,20 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val s = readLine()
+  val n = strLength(s)
+  var r = ""
+  var d = 48
+  while d <= 57 do
+    var i = 0
+    while i < n do
+      val c = ord(s, i)
+      if c == d then
+        val ch = chr(c)
+        r = r + ch
+      else
+        ()
+      i = i + 1
+    d = d + 1
+  print(r)
+  print("\n")

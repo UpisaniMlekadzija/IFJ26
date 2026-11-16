@@ -1,0 +1,17 @@
+import ifj26.*
+
+def reverse(s: String): String =
+  var r = ""
+  var i = strLength(s)
+  while i > 0 do
+    val j = i - 1
+    val c = subStr(s, j, i)
+    r = r + c
+    i = i - 1
+  r
+
+@main def run(): Unit =
+  val s = readLine()
+  val t = reverse(s)
+  print(t)
+  print("\n")

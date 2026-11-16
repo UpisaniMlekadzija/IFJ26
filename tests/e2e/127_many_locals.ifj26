@@ -1,0 +1,36 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val v0 = 0
+  val v1 = 1
+  val v2 = 2
+  val v3 = 3
+  val v4 = 4
+  val v5 = 5
+  val v6 = 6
+  val v7 = 7
+  val v8 = 8
+  val v9 = 9
+  val v10 = 10
+  val v11 = 11
+  val v12 = 12
+  val v13 = 13
+  val v14 = 14
+  val v15 = 15
+  val v16 = 16
+  val v17 = 17
+  val v18 = 18
+  val v19 = 19
+  val v20 = 20
+  val v21 = 21
+  val v22 = 22
+  val v23 = 23
+  val v24 = 24
+  val v25 = 25
+  val v26 = 26
+  val v27 = 27
+  val v28 = 28
+  val v29 = 29
+  val s = v0 + v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 + v9 + v10 + v11 + v12 + v13 + v14 + v15 + v16 + v17 + v18 + v19 + v20 + v21 + v22 + v23 + v24 + v25 + v26 + v27 + v28 + v29
+  print(s)
+  print("\n")

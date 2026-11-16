@@ -1,0 +1,9 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val u = ()
+  if u == () then
+    print("eq")
+  else
+    print("ne")
+  print("\n")

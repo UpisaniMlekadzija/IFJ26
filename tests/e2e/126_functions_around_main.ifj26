@@ -1,0 +1,12 @@
+import ifj26.*
+
+def first(): Int = 1
+
+@main def run(): Unit =
+  val a = first()
+  print(a)
+  val b = last()
+  print(b)
+  print("\n")
+
+def last(): Int = 2

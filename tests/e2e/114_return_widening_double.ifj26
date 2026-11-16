@@ -1,0 +1,13 @@
+import ifj26.*
+
+def f(): Double = 3
+
+def g(x: Double): Double = x
+
+@main def run(): Unit =
+  val a = f()
+  print(a)
+  print(" ")
+  val b = g(2)
+  print(b)
+  print("\n")

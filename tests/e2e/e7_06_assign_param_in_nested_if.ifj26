@@ -1,0 +1,12 @@
+import ifj26.*
+
+def f(a: Int): Int =
+  if a > 0 then
+    a = 0
+  else
+    ()
+  a
+
+@main def run(): Unit =
+  val x = f(1)
+  print(x)

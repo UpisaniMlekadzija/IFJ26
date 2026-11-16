@@ -1,0 +1,17 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val a = 5
+  if a > 3 then
+    val y = 10
+    print(y)
+  else
+    val y = 20
+    print(y)
+  if a > 7 then
+    val y = 30
+    print(y)
+  else
+    val y = 40
+    print(y)
+  print("\n")

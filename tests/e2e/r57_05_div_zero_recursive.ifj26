@@ -1,0 +1,12 @@
+import ifj26.*
+
+def f(n: Int): Int =
+  val r = 100 / n
+  print(r)
+  print(" ")
+  val m = n - 1
+  return f(m)
+
+@main def run(): Unit =
+  val x = f(2)
+  print(x)

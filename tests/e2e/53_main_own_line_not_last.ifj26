@@ -1,0 +1,9 @@
+import ifj26.*
+
+@main
+def zacatek(): Unit =
+  val x = helper()
+  print(x)
+  print("\n")
+
+def helper(): Int = 7

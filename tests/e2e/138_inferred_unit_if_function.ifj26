@@ -1,0 +1,13 @@
+import ifj26.*
+
+def show(x: Int) =
+  if x > 0 then
+    print("+")
+  else
+    print("-")
+
+@main def run(): Unit =
+  show(1)
+  val m = -1
+  show(m)
+  print("\n")

@@ -1,0 +1,14 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val iff = 1
+  val Int2 = 2
+  val then_ = 3
+  val whileX = 4
+  val _x = 5
+  print(iff)
+  print(Int2)
+  print(then_)
+  print(whileX)
+  print(_x)
+  print("\n")

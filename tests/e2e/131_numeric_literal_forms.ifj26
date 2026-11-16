@@ -1,0 +1,23 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val a = 1_000
+  print(a)
+  print(" ")
+  val b = 1e3
+  val bi = toInt(b)
+  print(bi)
+  print(" ")
+  val c = 2.5e-1
+  print(c)
+  print(" ")
+  val d = 1.5d
+  print(d)
+  print(" ")
+  val e = 1_0.2_5
+  print(e)
+  print(" ")
+  val f = 1E1
+  val fi = toInt(f)
+  print(fi)
+  print("\n")

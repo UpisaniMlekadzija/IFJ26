@@ -1,0 +1,14 @@
+import ifj26.*
+
+def modify(x: Int): Int =
+  var y = x
+  y = y + 100
+  y
+
+@main def run(): Unit =
+  var a = 1
+  val b = modify(a)
+  print(a)
+  print(" ")
+  print(b)
+  print("\n")

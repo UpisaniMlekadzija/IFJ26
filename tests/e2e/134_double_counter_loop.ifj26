@@ -1,0 +1,12 @@
+import ifj26.*
+
+@main def run(): Unit =
+  var x = 1.0
+  var steps = 0
+  while x > 0.1 do
+    x = x / 2
+    steps = steps + 1
+  print(steps)
+  print(" ")
+  print(x)
+  print("\n")

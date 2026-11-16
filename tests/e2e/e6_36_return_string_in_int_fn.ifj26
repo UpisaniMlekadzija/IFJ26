@@ -1,0 +1,8 @@
+import ifj26.*
+
+def f(): Int =
+  return "s"
+
+@main def run(): Unit =
+  val x = f()
+  print(x)

@@ -1,0 +1,18 @@
+import ifj26.*
+
+def twice(x: Int): Int = x * 2
+
+def quad(x: Int): Int =
+  val y = twice(x)
+  return twice(y)
+
+def last(x: Int): Int =
+  val a = x + 1
+  twice(a)
+
+@main def run(): Unit =
+  val q = quad(3)
+  print(q)
+  val l = last(4)
+  print(l)
+  print("\n")

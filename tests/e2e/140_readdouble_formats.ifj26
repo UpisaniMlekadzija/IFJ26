@@ -1,0 +1,16 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val d0 = readDouble()
+  print(d0)
+  print(" ")
+  val d1 = readDouble()
+  print(d1)
+  print(" ")
+  val d2 = readDouble()
+  print(d2)
+  print(" ")
+  val d3 = readDouble()
+  print(d3)
+  print(" ")
+  print("\n")

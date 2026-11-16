@@ -1,0 +1,15 @@
+import ifj26.*
+
+def check(x: Int): Unit =
+  if x < 0 then
+    print("neg ")
+    return
+  else
+    ()
+  print("pos ")
+
+@main def run(): Unit =
+  val a = -1
+  check(a)
+  check(5)
+  print("\n")

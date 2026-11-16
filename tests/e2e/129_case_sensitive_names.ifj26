@@ -1,0 +1,16 @@
+import ifj26.*
+
+def f(): String = "f"
+
+def F(): String = "F"
+
+@main def run(): Unit =
+  val a = 1
+  val A = 2
+  print(a)
+  print(A)
+  val x = f()
+  print(x)
+  val y = F()
+  print(y)
+  print("\n")

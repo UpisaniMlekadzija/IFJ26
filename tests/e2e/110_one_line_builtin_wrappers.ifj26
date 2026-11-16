@@ -1,0 +1,12 @@
+import ifj26.*
+
+def len(s: String): Int = strLength(s)
+
+def letter(c: Int): String = chr(c)
+
+@main def run(): Unit =
+  val a = len("abcd")
+  print(a)
+  val b = letter(66)
+  print(b)
+  print("\n")

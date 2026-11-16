@@ -1,0 +1,7 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val d = readInt()
+  print("pred\n")
+  val r = 10 / d
+  print(r)

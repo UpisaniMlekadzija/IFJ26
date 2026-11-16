@@ -10,29 +10,37 @@
 #   X.rc      ocekavany navratovy kod INTERPRETU (nepovinny; jinak 0),
 #             napr. 40 pro behovou chybu, 57 pro deleni nulou
 #
-# Spusteni z korene repa:   tests/run_e2e_tests.sh [filtr]
-#   filtr  = zacatek jmena testu, napr. "05"
+# Spusteni (z libovolneho adresare):  bash tests/run_e2e_tests.sh [filtr]
+#   filtr  = zacatek jmena testu, napr. "05" nebo "e3"
 # Promenne prostredi:
-#   BIN=./ifj26                      prekladac
-#   IC=./ic26int-linux-x86_64        interpret IFJcode26
-#   KEEP=1                           u neuspesnych testu ponecha vygenerovany kod
-#                                    v tests/e2e/_vystup/ (pro ladeni)
-cd "$(dirname "$0")/.."
+#   BIN=./ifj26     prekladac (vychozi ./ifj26 z make)
+#   IC=...          interpret IFJcode26; jinak se hleda sam:
+#                   ./ic26int-linux-x86_64, ./ic26int, ic26int v PATH
+#   KEEP=1          u neuspesnych testu ponecha vygenerovany kod
+#                   v tests/e2e/_vystup/ (pro ladeni)
+cd "$(dirname "$0")/.." || exit 99
+source tests/lib.sh
+check_line_endings tests/e2e
 
 BIN=${BIN:-./ifj26}
-IC=${IC:-./ic26int-linux-x86_64}
 DIR=tests/e2e
 FILTER=${1:-}
 KEEPDIR=$DIR/_vystup
 
+if [[ -z "${IC:-}" ]]; then
+  for c in ./ic26int-linux-x86_64 ./ic26int "$(command -v ic26int 2>/dev/null)" \
+           "$(command -v ic26int-linux-x86_64 2>/dev/null)"; do
+    [[ -n "$c" && -f "$c" ]] && { IC=$c; break; }
+  done
+fi
 if [[ ! -x "$BIN" ]]; then
   echo "Prekladac $BIN neexistuje. Nejdriv make (nebo nastav BIN=...)." >&2; exit 99
 fi
-if [[ ! -f "$IC" ]]; then
-  echo "Interpret $IC neexistuje (nastav IC=cesta/k/ic26int)." >&2; exit 99
+if [[ -z "${IC:-}" || ! -f "$IC" ]]; then
+  echo "Interpret ic26int nenalezen. Dejte ho do korene repa nebo nastavte IC=cesta." >&2; exit 99
 fi
 if [[ ! -x "$IC" ]]; then
-  echo "Interpret $IC neni spustitelny. Spust: chmod +x $IC" >&2; exit 99
+  echo "Interpret $IC neni spustitelny. Spustte: chmod +x $IC" >&2; exit 99
 fi
 
 TMP=$(mktemp -d)

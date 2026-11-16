@@ -1,0 +1,10 @@
+import ifj26.*
+
+@main def run(): Unit =
+  var i = 0
+  while i * i < 50 do
+    print(i)
+    i = i + 1
+  print(" ")
+  print(i)
+  print("\n")

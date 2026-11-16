@@ -1,0 +1,9 @@
+import ifj26.*
+
+@main def run(): Unit =
+  var i = 2
+  while i >= 0 do
+    val r = 10 / i
+    print(r)
+    print(" ")
+    i = i - 1

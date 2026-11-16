@@ -1,0 +1,9 @@
+import ifj26.*
+
+def a(n: Int) = b(n)
+
+def b(n: Int) = a(n)
+
+@main def run(): Unit =
+  val x = a(1)
+  print(x)

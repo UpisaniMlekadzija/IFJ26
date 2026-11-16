@@ -1,0 +1,29 @@
+import ifj26.*
+
+def a(n: Int): Int =
+  if n == 0 then
+    return 1
+  else
+    val m = n - 1
+    return b(m)
+
+def b(n: Int): Int =
+  if n == 0 then
+    return 2
+  else
+    val m = n - 1
+    return c(m)
+
+def c(n: Int): Int =
+  if n == 0 then
+    return 3
+  else
+    val m = n - 1
+    return a(m)
+
+@main def run(): Unit =
+  val x = a(7)
+  print(x)
+  val y = a(9)
+  print(y)
+  print("\n")

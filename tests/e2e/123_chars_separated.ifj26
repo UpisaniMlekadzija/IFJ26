@@ -1,0 +1,13 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val s = "abc"
+  val n = strLength(s)
+  var i = 0
+  while i < n do
+    val j = i + 1
+    val c = subStr(s, i, j)
+    print(c)
+    print("-")
+    i = j
+  print("\n")

@@ -1,0 +1,19 @@
+import ifj26.*
+
+def ack(m: Int, n: Int): Int =
+  if m == 0 then
+    return n + 1
+  else
+    if n == 0 then
+      val m1 = m - 1
+      return ack(m1, 1)
+    else
+      val m1 = m - 1
+      val n1 = n - 1
+      val inner = ack(m, n1)
+      return ack(m1, inner)
+
+@main def run(): Unit =
+  val r = ack(2, 3)
+  print(r)
+  print("\n")

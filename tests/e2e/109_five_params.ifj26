@@ -1,0 +1,9 @@
+import ifj26.*
+
+def f(a: Int, b: Int, c: Int, d: Int, e: Int): Int =
+  a * 10000 + b * 1000 + c * 100 + d * 10 + e
+
+@main def run(): Unit =
+  val r = f(1, 2, 3, 4, 5)
+  print(r)
+  print("\n")

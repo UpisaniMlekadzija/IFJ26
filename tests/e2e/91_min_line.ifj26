@@ -1,0 +1,12 @@
+import ifj26.*
+
+@main def run(): Unit =
+  var best = readLine()
+  var line = readLine()
+  while line != "" do
+    if line < best then
+      best = line
+    else
+      ()
+    line = readLine()
+  print(best)

@@ -1,0 +1,17 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val e = ""
+  val ee = e + e
+  val n = strLength(ee)
+  print(n)
+  if e == "" then
+    print("t")
+  else
+    print("f")
+  val a = "a" + e
+  if a == "a" then
+    print("t")
+  else
+    print("f")
+  print("\n")

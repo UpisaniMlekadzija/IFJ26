@@ -1,0 +1,18 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val i = 3
+  val d = 2.5
+  if i > d then
+    print("t")
+  else
+    print("f")
+  if d < i then
+    print("t")
+  else
+    print("f")
+  if i != d then
+    print("t")
+  else
+    print("f")
+  print("\n")
