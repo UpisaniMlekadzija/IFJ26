@@ -51,7 +51,6 @@ typedef enum {
     BI_SUB_STR,
     BI_ORD,
     BI_CHR,
-    BI_IDIV, // internal: integer division rounded towards zero
     BI_FLOOR, // internal: Double member .floor (VALMEM)
     BI_COUNT
 } builtin_id;
@@ -59,7 +58,6 @@ typedef enum {
 static const char *builtin_names[BI_COUNT] = {
     "print", "readLine", "readInt", "readDouble", "toStr",
     "toInt", "strLength", "subStr", "ord", "chr",
-    "$idiv", // not a valid identifier
     "$floor"
 };
 
@@ -225,31 +223,6 @@ static const char *builtin_code[BI_COUNT] = {
         "RETURN\n"
         "LABEL $bi$ord$bad\n"
         "PUSHS int@-1\n"
-        "POPFRAME\n"
-        "RETURN\n",
-
-    /* IDIV rounds down, IFJ26 towards zero: with nonzero remainder and
-     * different signs of operands the result is increased by 1 */
-    [BI_IDIV] =
-        "LABEL $bi$idiv\n"
-        "CREATEFRAME\n"
-        "PUSHFRAME\n"
-        "DEFVAR LF@a\n"
-        "DEFVAR LF@b\n"
-        "DEFVAR LF@q\n"
-        "DEFVAR LF@t\n"
-        "DEFVAR LF@x\n"
-        "POPS LF@b\n"
-        "POPS LF@a\n"
-        "IDIV LF@q LF@a LF@b\n"
-        "MUL LF@t LF@q LF@b\n"
-        "JUMPIFEQ $bi$idiv$end LF@t LF@a\n"
-        "LT LF@t LF@a int@0\n"
-        "LT LF@x LF@b int@0\n"
-        "JUMPIFEQ $bi$idiv$end LF@t LF@x\n"
-        "ADD LF@q LF@q int@1\n"
-        "LABEL $bi$idiv$end\n"
-        "PUSHS LF@q\n"
         "POPFRAME\n"
         "RETURN\n",
 
@@ -627,11 +600,7 @@ int cg_binary_op(token_type op, data_type left, data_type right){
     case TOKEN_MULTIPLY:
         return emit("MULS");
     case TOKEN_DIVIDE:
-        if(left==INT){
-            builtin_used[BI_IDIV]= true;
-            return emit("CALL $bi$idiv");
-        }
-        return emit("DIVS");
+        return emit(left == INT ? "IDIVS" : "DIVS");
     case TOKEN_LT:
         return emit("LTS");
     case TOKEN_GT:
@@ -688,7 +657,7 @@ bool cg_is_builtin(const char *name) {
 /* toInt, chr and strLength are generated directly, no subroutine needed */
 int cg_call(const char *name) {
     int id =find_builtin(name);
-    if(id < 0 || id==BI_IDIV){
+    if(id < 0){
         return emit("CALL fn$%s", name);
     }
     if(id == BI_TO_INT){
