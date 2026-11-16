@@ -14,9 +14,9 @@
 struct node
 {
     symbol Psym;
-    struct node *left;
-    struct node *right;
-    int height;    
+    struct node *left;  // pointer to sub left node 
+    struct node *right; // pointer to sub right node 
+    int height;         // height of the node
 };
 
 // structure for symtable
@@ -29,7 +29,7 @@ struct symtbl
 // initialization for symtable struct
 struct symtbl* init_symtable(void)
 {
-    struct symtbl *stbl = malloc(sizeof(struct symtbl));
+    struct symtbl *stbl = malloc(sizeof(struct symtbl)); 
     if (stbl == NULL) return NULL;
 
     stbl->node_count = 0;
@@ -40,30 +40,31 @@ struct symtbl* init_symtable(void)
 }
 
 // new node creation
-static struct node* create(const symbol *symbl)
+static struct node* create(const symbol *symbl) // const 
 {
-    struct node *new_node = (struct node*) malloc (sizeof(struct node));
+    struct node *new_node = (struct node*) malloc(sizeof(struct node));
 
     if (new_node == NULL)  return NULL;
 
-    size_t len = strlen(symbl->name) +1;
-    char *name_copy = malloc(len);
-    if (name_copy == NULL)
+    // creating own copy of symbol name independent of callers memory
+    size_t len = strlen(symbl->name) +1; // byte length of a symbol (with '\0' included, 1 char = 1 byte)
+    char *name_copy = malloc(len);       // memory for the tables own copy of the name
+    if (name_copy == NULL)               // failed allocation
     {
-        free(new_node);
+        free(new_node);                 
         return NULL;
     }
-    memcpy(name_copy, symbl->name, len);
+    memcpy(name_copy, symbl->name, len); // copies the name 
 
     new_node->Psym = *symbl;
     new_node->Psym.name = name_copy;
     new_node->Psym.FCE_parameter_types = NULL;
 
-    // copy of the fce parameter types 
+    // own copy of the fce parameter types 
     if (symbl->number_of_parameters > 0)
     {
-        size_t size = (size_t)symbl->number_of_parameters * sizeof(data_type);
-        new_node->Psym.FCE_parameter_types = malloc(size);
+        size_t size = (size_t)symbl->number_of_parameters * sizeof(data_type);  
+        new_node->Psym.FCE_parameter_types = malloc(size);  
         if (new_node->Psym.FCE_parameter_types == NULL)
         {
             free(name_copy);
@@ -86,7 +87,7 @@ static int max (int n1, int n2)
     return (n1 > n2) ? n1 : n2;
 }
 
-// return height of a node, taken from IAL 2026/27 presentation
+// return height of a node, taken from IAL 2026/27 presentation (split between height_update)
 static int height(struct node *n)
 {
     if (n == NULL) return -1;
@@ -97,19 +98,19 @@ static int height(struct node *n)
 // updates the stored height of a node
 static void height_update(struct node *n)
 {
-    n->height = max(height(n->left), height(n->right)) + 1;
+    n->height = max(height(n->left), height(n->right)) + 1; //return max height value
 }
 
-// balancing tree to be height balanced
+// balance factor of a node
 static int balance_factor(struct node *n)
 {
-    int lh, rh;
+    int lh, rh;     // lh - left height; rh - right height
     
-    if (n == NULL)
+    if (n == NULL)  // node is NULL 
     {
-        return 0;
+        return 0;   
     }
-    if (n->left == NULL)
+    if (n->left == NULL) // left side of the node doesnt exist
     {
         lh = 0;
     }
@@ -118,7 +119,7 @@ static int balance_factor(struct node *n)
         lh = n->left->height + 1;
     }
 
-    if (n->right == NULL)
+    if (n->right == NULL) // right side of the node doesnt exist
     {
         rh = 0;
     }
@@ -127,18 +128,19 @@ static int balance_factor(struct node *n)
         rh = n->right->height + 1;
     }
 
-    return lh - rh;
+    return lh - rh; // returns balance value
 }
 
 // rotating tree to the left side
 static struct node* rotate_left(struct node* root)
 {
-    struct node* right_child = root->right;
-    root->right = right_child->left;
-    right_child->left = root;
+    struct node* right_child = root->right; // new pointer for holding right sub node of root
+    root->right = right_child->left;        // changes right sub node pointer of the root to a left sub node of the new pointer (incase of RR nothing is lost)
+    right_child->left = root;               // root pointer becomes the left sub node of the new pointer
 
-    height_update(root);
-    height_update(right_child);
+    // updates heights of nodes
+    height_update(root); 
+    height_update(right_child); 
 
     return right_child;
 }
@@ -146,10 +148,11 @@ static struct node* rotate_left(struct node* root)
 // rotating tree to the right side
 static struct node *rotate_right(struct node* root)
 {
-    struct node* left_child = root->left;
-    root->left = left_child->right;
-    left_child->right = root;
+    struct node* left_child = root->left;   // new pointer for holding left sub node of the root 
+    root->left = left_child->right;         // changes left sub node pointer of the root to a right sub node of the new pointer (incase of LL nothing is lost)
+    left_child->right = root;               // root pointer becomes the right sub node of the new pointer 
 
+    // updates heights of nodes 
     height_update(root);
     height_update(left_child);
 
@@ -161,14 +164,14 @@ static struct node* insert_node(struct node *root, const symbol *symbl, bool *en
 {
     if (root == NULL)
     {
-        struct node *new_node = create(symbl);
-        if (new_node == NULL)
+        struct node *new_node = create(symbl); // creates new pointer 
+        if (new_node == NULL) 
         {
             return NULL;
         }
-        root = new_node;
-        *end_state = true;
-        return new_node;
+        root = new_node;        // root pointer get a new pointer that isnt NULL
+        *end_state = true;      // confirms new symbol was inserted
+        return new_node;        // returns pointer
     }
     
     int cmp = strcmp(symbl->name, root->Psym.name);
@@ -178,15 +181,15 @@ static struct node* insert_node(struct node *root, const symbol *symbl, bool *en
         // inserts new node to the right side
         root->right = insert_node(root->right, symbl, end_state);
 
-        // balances the tree by rotating it
-        if (balance_factor(root) == -2)
+        // balances the tree by rotating it left
+        if (balance_factor(root) == -2) // heavy right side
         {
-            if (strcmp(symbl->name, root->right->Psym.name) > 0)
+            if (strcmp(symbl->name, root->right->Psym.name) > 0) 
             {
-                root = rotate_left(root);
+                root = rotate_left(root); // RR 
             }
-            else
-            {
+            else // RL
+            { 
                 root->right = rotate_right(root->right);
                 root = rotate_left(root);
             }
@@ -201,16 +204,16 @@ static struct node* insert_node(struct node *root, const symbol *symbl, bool *en
         // inserts new node to the left side
         root->left = insert_node(root->left, symbl, end_state);
 
-        // balances the tree by rotating it
-        if (balance_factor(root) == 2)
+        // balances the tree by rotating it right 
+        if (balance_factor(root) == 2) // heavy left side
         {
             if (strcmp(symbl->name, root->left->Psym.name) < 0)
             {
-                root = rotate_right(root);
+                root = rotate_right(root); // LL
             }
-            else
+            else // LR
             {
-                root->left = rotate_left(root->left);
+                root->left = rotate_left(root->left); 
                 root = rotate_right(root);
             }
         }
@@ -268,7 +271,7 @@ symbol* search_symbol(struct symtbl *stbl, const char *name)
     struct node *temp = NULL;
 
     temp = search_node(stbl->root, name);
-    if (temp == NULL) return NULL;
+    if (temp == NULL) return NULL; 
 
     return &temp->Psym;
 }
@@ -303,7 +306,7 @@ static struct node *delete_node(struct node *root, const char *name, bool *end_s
     }
     else
     {
-        *end_state = true;
+        *end_state = true; // found the specific node that is supposed to be deleted
 
         if ((root->left == NULL) || (root->right == NULL))
         {
@@ -381,8 +384,8 @@ static void DestroyR(struct node *node)
 {
     if (node != NULL)
     {
-        DestroyR(node->left);
-        DestroyR(node->right);
+        DestroyR(node->left);  // recursive deletion of the left sub node
+        DestroyR(node->right); // recursive deletion of the right sub node
         free(node->Psym.name);
         free(node->Psym.FCE_parameter_types);
         free(node);
