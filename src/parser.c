@@ -89,6 +89,13 @@
             return res_;   \
     } while (0)
 
+#define GEN(call)                                    \
+    do                                               \
+    {                                                \
+        if (parser_semantic(p) && p->inferring == 0) \
+            TRY(call);                               \
+    } while (0)
+
 static const ptoken *ptoken_at(const parser_t *p, size_t index)
 {
     return VECTOR_AT_AS(&p->tokens, index, ptoken);

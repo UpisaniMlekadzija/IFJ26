@@ -40,6 +40,13 @@
             return res_;   \
     } while (0)
 
+#define GEN(call)                                    \
+    do                                               \
+    {                                                \
+        if (parser_semantic(p) && p->inferring == 0) \
+            TRY(call);                               \
+    } while (0)
+
 // Terminaly precedencni tabulky
 typedef enum
 {
@@ -288,17 +295,30 @@ static int reduce(parser_t *p, vector_t *stack)
     if (count == 1 && rhs[0].kind == PSA_TERM && rhs[0].sym == PSA_ID)
     {
         res = sem ? reduce_operand(p, &rhs[0], &type) : OK;
+        if (res == OK && !rhs[0].is_call)
+        {
+            if (rhs[0].tok != TOKEN_IDENTIFIER)
+                GEN(gen_push_literal(rhs[0].tok, rhs[0].val));
+            else if (parser_find_var(p, rhs[0].val.str_val) != NULL)
+                GEN(gen_push_var(rhs[0].val.str_val));
+            else
+                GEN(gen_call_noargs(rhs[0].val.str_val, type));
+        }
     }
     else if (count == 2 && rhs[0].kind == PSA_TERM && rhs[0].sym == PSA_LPAR &&
              rhs[1].kind == PSA_TERM && rhs[1].sym == PSA_RPAR)
     {
-        type = UNIT; // CODEGEN
+        type = UNIT;
         res = OK;
+        GEN(gen_push_unit());
     }
-    else if (count == 2 && rhs[0].kind == PSA_TERM && rhs[0].sym == PSA_UMINUS &&
-             rhs[1].kind == PSA_NONTERM)
+    else if (count == 2 && rhs[0].kind == PSA_TERM && rhs[0].sym == PSA_UMINUS && rhs[1].kind == PSA_NONTERM)
     {
         res = sem ? reduce_unary(&rhs[1], &type) : OK;
+        if (res == OK)
+        {
+            GEN(gen_negate(type));
+        }
     }
     else if (count == 3 && rhs[0].kind == PSA_TERM && rhs[0].sym == PSA_LPAR &&
              rhs[1].kind == PSA_NONTERM &&
@@ -311,6 +331,10 @@ static int reduce(parser_t *p, vector_t *stack)
              rhs[1].kind == PSA_TERM && rhs[2].kind == PSA_NONTERM)
     {
         res = sem ? reduce_binary(&rhs[0], rhs[1].tok, &rhs[2], &type) : OK;
+        if (res == OK)
+        {
+            GEN(gen_binary(rhs[1].tok, rhs[0].type, rhs[2].type));
+        }
     }
 
     if (res != OK)
@@ -384,7 +408,7 @@ static int apply_member(parser_t *p, vector_t *stack)
     {
         return reduce(p, stack);
     }
-    TRY(parser_advance(p)); // .
+    TRY(parser_advance(p));
     if (p->cur->tok.type != TOKEN_IDENTIFIER)
     {
         return SYN_ERROR;
@@ -393,6 +417,7 @@ static int apply_member(parser_t *p, vector_t *stack)
     {
         TRY(member_type(p->cur->tok.value.str_val, top->type, &top->type));
     }
+    GEN(gen_member(member, recv));
     return parser_advance(p);
 }
 
