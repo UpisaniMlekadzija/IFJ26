@@ -76,6 +76,7 @@
 
 #include "parser.h"
 #include "psa.h"
+#include "codegen.h"
 #include "error.h"
 #include <stdlib.h>
 #include <string.h>
@@ -710,7 +711,9 @@ static int parse_param(parser_t *p, size_t *param_count)
     TRY(expect(p, TOKEN_COLON));
     TRY(parse_type(p, &type));
     (*param_count)++;
-    return register_param(p, name, type);
+    TRY(register_param(p, name, type));
+    GEN(cg_function_param(name)); // CODEGEN G4
+    return OK;
 }
 
 static int parse_params_n(parser_t *p, size_t *param_count);
@@ -800,7 +803,7 @@ static int parse_func_body(parser_t *p, block_result_t *res)
         return parse_block(p, res);
     }
     // 26
-    *res = (block_result_t){.type = UNKNOWN};
+    *res = (block_result_t){.type = UNKNOWN, .has_value = true}; // CODEGEN: hodnota = vysledek funkce
     TRY(parse_expression(p, &res->type));
     return expect(p, TOKEN_EOL);
 }
@@ -825,6 +828,8 @@ static int parse_function(parser_t *p)
     {
         semantic_set_body(&p->sem, p->reg_func, start);
     }
+    // CODEGEN G3: returns_unit z tabulky funkci (signatura znama z 1. pruchodu)
+    GEN(cg_function_start(name, is_main, p->cur_fn->explicit_ret && p->cur_fn->ret_type == UNIT));
     TRY(scope_push(p)); // rozsah parametru (telo-blok ma vlastni vnoreny)
     TRY(parse_param_lists(p, &param_count));
     TRY(parse_opt_type(p, &has_type, &ret_type));
@@ -832,6 +837,17 @@ static int parse_function(parser_t *p)
     TRY(expect(p, TOKEN_ASSIGN));
     TRY(parse_func_body(p, &res));
     TRY(sem_function_end(p, &res, is_main));
+
+    // CODEGEN G5: vysledek tela na zasobnik (telo nekoncici vyrazem ma vysledek ())
+    if (!res.has_value)
+    {
+        GEN(cg_push_unit());
+    }
+    else if (parser_semantic(p) && p->cur_fn->ret_type == DOUBLE && res.type == INT)
+    {
+        GEN(cg_int_to_double());
+    }
+    GEN(cg_function_end());
     scope_pop(p);
     return OK;
 }
@@ -853,6 +869,8 @@ int parser_infer_return(parser_t *p, func_info_t *fn)
     size_t saved_pos = p->pos;
     func_info_t *saved_fn = p->cur_fn;
     vector_t saved_scopes = p->scopes;
+    int saved_depth = p->block_depth;
+    p->block_depth = 0;
     vector_init(&p->scopes, sizeof(struct symtbl *));
     fn->inferring = true;
     p->inferring++;
@@ -867,6 +885,7 @@ int parser_infer_return(parser_t *p, func_info_t *fn)
     p->pos = saved_pos;
     p->cur = ptoken_at(p, saved_pos);
     p->cur_fn = saved_fn;
+    p->block_depth = saved_depth;
     fn->inferring = false;
     p->inferring--;
     return res;
@@ -925,9 +944,13 @@ static int parse_block(parser_t *p, block_result_t *res)
 {
     TRY(expect(p, TOKEN_INDENT)); // chybi-li, je blok prazdny -> chyba 2
     TRY(scope_push(p));
+    p->block_depth++;
+    GEN(cg_block_start()); // CODEGEN
     TRY(parse_stmt_line(p, res));
     TRY(parse_block_n(p, res));
     TRY(expect(p, TOKEN_DEDENT));
+    GEN(cg_block_end()); // CODEGEN
+    p->block_depth--;
     scope_pop(p);
     return OK;
 }
@@ -935,34 +958,43 @@ static int parse_block(parser_t *p, block_result_t *res)
 static int parse_if(parser_t *p, block_result_t *res)
 {
     data_type type;
+    int id = 0;
     block_result_t then_res;
     block_result_t else_res;
     TRY(expect(p, TOKEN_IF));
     TRY(parse_expression(p, &type));
     TRY(sem_condition(p, type));
+    GEN(cg_if_start(&id)); // CODEGEN G11: podminka je na zasobniku
     TRY(expect(p, TOKEN_THEN));
     TRY(expect(p, TOKEN_EOL));
     TRY(parse_block(p, &then_res));
+    GEN(cg_if_else(id)); // CODEGEN G12
     TRY(expect(p, TOKEN_ELSE)); // zarovnani s if zajistuji DEDENTy
     TRY(expect(p, TOKEN_EOL));
     TRY(parse_block(p, &else_res));
+    GEN(cg_if_end(id)); // CODEGEN G13
 
     res->type = UNIT;
     res->returns = then_res.returns && else_res.returns;
     res->if_value = !res->returns && !(is_unit(&then_res) && is_unit(&else_res));
+    res->has_value = false;
     return OK;
 }
 // 47  <while> -> WHILE <expr> DO EOL <block>
 static int parse_while(parser_t *p, block_result_t *res)
 {
     data_type type;
+    int id = 0;
     block_result_t body_res;
     TRY(expect(p, TOKEN_WHILE));
+    GEN(cg_while_start(&id)); // CODEGEN G14: pred podminkou (vyhodnoti se v kazde iteraci)
     TRY(parse_expression(p, &type));
     TRY(sem_condition(p, type));
+    GEN(cg_while_body(id)); // CODEGEN G15: podminka je na zasobniku
     TRY(expect(p, TOKEN_DO));
     TRY(expect(p, TOKEN_EOL));
     TRY(parse_block(p, &body_res));
+    GEN(cg_while_end(id)); // CODEGEN G16
     *res = (block_result_t){.type = UNIT};
     return OK;
 }
@@ -980,7 +1012,12 @@ static int parse_ret_val(parser_t *p)
     {
     case TOKEN_EOL:
     case TOKEN_SEMICOLON:
-        return (sem && p->cur_fn->ret_type != UNIT) ? SEM_ERROR_TYPE : OK;
+        if (sem && p->cur_fn->ret_type != UNIT)
+        {
+            return SEM_ERROR_TYPE;
+        }
+        GEN(cg_return(false)); // CODEGEN G9
+        return OK;
     default:
     {
         data_type type;
@@ -989,6 +1026,11 @@ static int parse_ret_val(parser_t *p)
         {
             return SEM_ERROR_TYPE;
         }
+        if (sem && p->cur_fn->ret_type == DOUBLE && type == INT)
+        {
+            GEN(cg_int_to_double()); // CODEGEN
+        }
+        GEN(cg_return(true)); // CODEGEN G10
         return OK;
     }
     }
@@ -1006,9 +1048,17 @@ static int parse_stmt_id(parser_t *p, const ptoken *first, block_result_t *res)
         TRY(sem_assign_target(p, first->tok.value.str_val, &target));
         TRY(parser_advance(p));
         TRY(parse_expression(p, &type));
-        return sem_assign_value(p, target, type);
+        TRY(sem_assign_value(p, target, type));
+        if (target == DOUBLE && type == INT)
+        {
+            GEN(cg_int_to_double()); // CODEGEN
+        }
+        GEN(cg_assign(first->tok.value.str_val)); // CODEGEN G7
+        return OK;
     }
-    return parse_expression_rest(p, first, &res->type);
+    TRY(parse_expression_rest(p, first, &res->type));
+    res->has_value = true; // CODEGEN G8: zahodi se, pokud nejde o vysledek funkce
+    return OK;
 }
 
 // 37  <stmt> -> VAL IDENTIFIER <opt_type> ASSIGN <expr>
@@ -1034,7 +1084,13 @@ static int parse_stmt(parser_t *p, block_result_t *res)
         TRY(parse_opt_type(p, &has_type, &var_type));
         TRY(expect(p, TOKEN_ASSIGN));
         TRY(parse_expression(p, &init_type));
-        return sem_var_def(p, name, kind, has_type, var_type, init_type);
+        TRY(sem_var_def(p, name, kind, has_type, var_type, init_type));
+        if (has_type && var_type == DOUBLE && init_type == INT)
+        {
+            GEN(cg_int_to_double()); // CODEGEN
+        }
+        GEN(cg_var_def(name)); // CODEGEN G6
+        return OK;
     }
     case TOKEN_RETURN:
         res->returns = true;
@@ -1047,7 +1103,9 @@ static int parse_stmt(parser_t *p, block_result_t *res)
         return parse_stmt_id(p, first, res);
     }
     default:
-        return parse_expression(p, &res->type);
+        TRY(parse_expression(p, &res->type));
+        res->has_value = true; // CODEGEN G8: zahodi se, pokud nejde o vysledek funkce
+        return OK;
     }
 }
 
@@ -1072,6 +1130,11 @@ static int parse_stmt_n(parser_t *p, block_result_t *res)
     switch (p->cur->tok.type)
     {
     case TOKEN_SEMICOLON: // 33
+        if (res->has_value) // CODEGEN G8: za strednikem nasleduje dalsi prikaz
+        {
+            GEN(cg_discard());
+            res->has_value = false;
+        }
         TRY(parser_advance(p));
         return parse_stmt_after_semi(p, res);
     case TOKEN_EOL: // 34
@@ -1095,11 +1158,35 @@ static int parse_stmt_line(parser_t *p, block_result_t *res)
     default: // 32
         TRY(parse_stmt(p, res));
         TRY(parse_stmt_n(p, res));
-        return expect(p, TOKEN_EOL);
+        TRY(expect(p, TOKEN_EOL));
+        // CODEGEN G8: hodnota vyrazu zustane jen jako vysledek tela funkce
+        // (posledni prikaz bloku na urovni 1), jinak se zahodi
+        bool function_result = p->cur->tok.type == TOKEN_DEDENT && p->block_depth == 1;
+        if (res->has_value && !function_result)
+        {
+            GEN(cg_discard());
+            res->has_value = false;
+        }
+        return OK;
     }
 }
 
 static int parse_args_n(parser_t *p, call_ctx_t *call);
+
+// CODEGEN G17: Int argument do Double parametru -> konverze (argument je na vrcholu)
+static int gen_arg_conversion(parser_t *p, const call_ctx_t *call, data_type type)
+{
+    if (call->fn == NULL || type != INT)
+    {
+        return OK;
+    }
+    data_type param = *VECTOR_AT_AS(&call->fn->params, call->offset + call->count - 1, data_type);
+    if (param == DOUBLE)
+    {
+        GEN(cg_int_to_double());
+    }
+    return OK;
+}
 
 // 56  <args_tail> -> <expr> <args_n>
 // 57  <args_tail> -> eps                 {RPAREN.eol_before}
@@ -1112,6 +1199,7 @@ static int parse_args_tail(parser_t *p, call_ctx_t *call)
     data_type type; // 56
     TRY(parse_expression(p, &type));
     TRY(sem_call_argument(call, type));
+    TRY(gen_arg_conversion(p, call, type)); // CODEGEN G17
     return parse_args_n(p, call);
 }
 
@@ -1142,6 +1230,7 @@ static int parse_args(parser_t *p, call_ctx_t *call)
     data_type type;
     TRY(parse_expression(p, &type));
     TRY(sem_call_argument(call, type));
+    TRY(gen_arg_conversion(p, call, type)); // CODEGEN G17
     return parse_args_n(p, call);
 }
 
@@ -1168,7 +1257,9 @@ int parser_parse_call(parser_t *p, const char *name, data_type *type)
     call_ctx_t call;
     TRY(sem_call_begin(p, name, &call));
     TRY(parse_arg_lists(p, &call));
-    return sem_call_end(&call, type);
+    TRY(sem_call_end(&call, type));
+    GEN(cg_call(name)); // CODEGEN G18: argumenty jsou na zasobniku
+    return OK;
 }
 
 // Projde cely proud tokenu od zacatku v danem pruchodu

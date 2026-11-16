@@ -27,6 +27,7 @@
  */
 
 #include "psa.h"
+#include "codegen.h"
 #include "error.h"
 #include "vector.h"
 #include <stdlib.h>
@@ -223,7 +224,7 @@ static int reduce_binary(const psa_item_t *l, token_type op, const psa_item_t *r
     case TOKEN_PLUS:
         if (lt == STRING && rt == STRING)
         {
-            *type = STRING; // CODEGEN: konkatenace
+            *type = STRING; // konkatenace
             return OK;
         }
         // fallthrough
@@ -235,7 +236,6 @@ static int reduce_binary(const psa_item_t *l, token_type op, const psa_item_t *r
             return SEM_ERROR_TYPE;
         }
         *type = num_type;
-        // CODEGEN: pripadne INT2FLOAT operandu, pak ADDS / SUBS / MULS / DIVS / IDIVS
         return OK;
 
     case TOKEN_LT:
@@ -247,7 +247,6 @@ static int reduce_binary(const psa_item_t *l, token_type op, const psa_item_t *r
             return SEM_ERROR_TYPE;
         }
         *type = BOOL;
-        // CODEGEN: LTS / GTS, <= a >= jako negace opacneho
         return OK;
 
     case TOKEN_EQ:
@@ -257,7 +256,6 @@ static int reduce_binary(const psa_item_t *l, token_type op, const psa_item_t *r
             return SEM_ERROR_TYPE;
         }
         *type = BOOL;
-        // CODEGEN: EQS, != jako EQS + NOTS
         return OK;
 
     default:
@@ -295,14 +293,22 @@ static int reduce(parser_t *p, vector_t *stack)
     if (count == 1 && rhs[0].kind == PSA_TERM && rhs[0].sym == PSA_ID)
     {
         res = sem ? reduce_operand(p, &rhs[0], &type) : OK;
+        // CODEGEN P1: operand na zasobnik (vysledek volani uz na zasobniku je)
         if (res == OK && !rhs[0].is_call)
         {
             if (rhs[0].tok != TOKEN_IDENTIFIER)
-                GEN(gen_push_literal(rhs[0].tok, rhs[0].val));
+            {
+                token literal = {.type = rhs[0].tok, .value = rhs[0].val, .indent = -1};
+                GEN(cg_push_literal(&literal));
+            }
             else if (parser_find_var(p, rhs[0].val.str_val) != NULL)
-                GEN(gen_push_var(rhs[0].val.str_val));
+            {
+                GEN(cg_push_var(rhs[0].val.str_val));
+            }
             else
-                GEN(gen_call_noargs(rhs[0].val.str_val, type));
+            {
+                GEN(cg_call(rhs[0].val.str_val)); // PARAMLISTS: funkce bez seznamu parametru
+            }
         }
     }
     else if (count == 2 && rhs[0].kind == PSA_TERM && rhs[0].sym == PSA_LPAR &&
@@ -310,21 +316,21 @@ static int reduce(parser_t *p, vector_t *stack)
     {
         type = UNIT;
         res = OK;
-        GEN(gen_push_unit());
+        GEN(cg_push_unit()); // CODEGEN P2: literal ()
     }
     else if (count == 2 && rhs[0].kind == PSA_TERM && rhs[0].sym == PSA_UMINUS && rhs[1].kind == PSA_NONTERM)
     {
         res = sem ? reduce_unary(&rhs[1], &type) : OK;
         if (res == OK)
         {
-            GEN(gen_negate(type));
+            GEN(cg_unary_minus(type)); // CODEGEN P3
         }
     }
     else if (count == 3 && rhs[0].kind == PSA_TERM && rhs[0].sym == PSA_LPAR &&
              rhs[1].kind == PSA_NONTERM &&
              rhs[2].kind == PSA_TERM && rhs[2].sym == PSA_RPAR)
     {
-        type = rhs[1].type;
+        type = rhs[1].type; // ( E ): nic negenerovat
         res = OK;
     }
     else if (count == 3 && rhs[0].kind == PSA_NONTERM &&
@@ -333,7 +339,7 @@ static int reduce(parser_t *p, vector_t *stack)
         res = sem ? reduce_binary(&rhs[0], rhs[1].tok, &rhs[2], &type) : OK;
         if (res == OK)
         {
-            GEN(gen_binary(rhs[1].tok, rhs[0].type, rhs[2].type));
+            GEN(cg_binary_op(rhs[1].tok, rhs[0].type, rhs[2].type)); // CODEGEN P5
         }
     }
 
@@ -375,7 +381,7 @@ static int member_type(const char *name, data_type recv, data_type *type)
     }
     if (strcmp(name, "toString") == 0)
     {
-        *type = STRING; // CODEGEN: stejne jako toStr
+        *type = STRING;
         return OK;
     }
     data_type need;
@@ -413,11 +419,14 @@ static int apply_member(parser_t *p, vector_t *stack)
     {
         return SYN_ERROR;
     }
+    const char *member = p->cur->tok.value.str_val;
+    data_type recv = top->type; // ulozit pred member_type, ten typ prepise
     if (parser_semantic(p))
     {
-        TRY(member_type(p->cur->tok.value.str_val, top->type, &top->type));
+        TRY(member_type(member, recv, &top->type));
     }
-    GEN(gen_member(member, recv));
+    // CODEGEN P6 TODO: generator zatim nema funkci pro cleny, az ji Sava prida:
+    // GEN(cg_member(member, recv));
     return parser_advance(p);
 }
 

@@ -55,6 +55,7 @@ typedef struct
     int deferred;        // prvni semanticka chyba nalezena v 1. pruchodu
     func_info_t *cur_fn; // druhy pruchod, prave zpracovana funkce
     int inferring;       // probiha odvozeni navratoveho typu
+    int block_depth;
 } parser_t;
 
 // Vysledek bloku
@@ -63,6 +64,7 @@ typedef struct
     data_type type; // typ vysledku (UNIT u prikazu bez hodnoty)
     bool returns;   // vsechny cesty konci prikazem return
     bool if_value;  // konci if, jehoz vetve nejsou vsechny Unit
+    bool has_value;
 } block_result_t;
 
 // Provede analyzu celeho programu ze stdin, vraci kod z error.h
