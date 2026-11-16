@@ -321,7 +321,7 @@ static int scope_push(parser_t *p)
     }
     if (!vector_push(&p->scopes, &scope))
     {
-        kill_symtable(scope);
+        kill_symtable(&scope);
         return INT_ERROR;
     }
     return OK;
@@ -329,7 +329,7 @@ static int scope_push(parser_t *p)
 
 static void scope_free(void *item)
 {
-    kill_symtable(*(struct symtbl **)item);
+    kill_symtable((struct symtbl **)item);
 }
 
 static void scope_pop(parser_t *p)
@@ -337,7 +337,7 @@ static void scope_pop(parser_t *p)
     struct symtbl *scope;
     if (parser_semantic(p) && vector_pop(&p->scopes, &scope))
     {
-        kill_symtable(scope);
+        kill_symtable(&scope);
     }
 }
 

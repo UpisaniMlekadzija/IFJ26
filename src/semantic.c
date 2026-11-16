@@ -152,7 +152,7 @@ int semantic_init(semantic_t *sem)
 void semantic_free(semantic_t *sem)
 {
     vector_free_with(&sem->funcs, func_free);
-    kill_symtable(sem->index);
+    kill_symtable(&sem->index);
     sem->index = NULL;
 }
 
