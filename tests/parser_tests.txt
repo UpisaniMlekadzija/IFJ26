@@ -1,0 +1,440 @@
+# Testy parseru IFJ26
+#
+# Format: kazdy test zacina hlavickou
+#   ### <ocekavany navratovy kod> <jmeno testu>
+# a pokracuje zdrojovym kodem az do dalsi hlavicky. Ostatni radky zacinajici
+# znakem '#' jsou komentar a do testu se nezapocitavaji (IFJ26 '#' nepouziva).
+#
+# Kody: 0 OK, 1 lexikalni, 2 syntakticka, 3 nedefinovano, 4 redefinice,
+#       5 argumenty, 6 typy, 7 prirazeni do val
+ 
+# ===== Funkce a program (skupina 1), bloky a prikazy (skupina 2) =====
+### 0 g1_basic
+import ifj26.*
+def f(a: Int): Int = a + 1
+@main def run(): Unit = ()
+### 4 g1_dupparam
+import ifj26.*
+def f(a: Int)(a: Int): Int = a
+@main def run(): Unit = ()
+### 2 g1_indented
+import ifj26.*
+@main def run(): Unit = ()
+  def f(): Int = 1
+### 0 g1_lists
+import ifj26.*
+def add(a: Int)(b: Int): Int = a + b
+def answer: Int = 42
+@main
+def run(): Unit = ()
+### 5 g1_mainparam
+import ifj26.*
+@main def a(x: Int): Unit = ()
+### 6 g1_mainret
+import ifj26.*
+@main def a(): Int = 1
+### 3 g1_nomain
+import ifj26.*
+def f(): Unit = ()
+### 2 g1_trail_same
+import ifj26.*
+def f(a: Int,): Int = a
+@main def run(): Unit = ()
+### 0 g1_trailing
+import ifj26.*
+def f(
+    a: Int,
+    b: Int,
+): Int = (a + b) * 2
+@main def run(): Unit = ()
+### 4 g1_twomain
+import ifj26.*
+@main def a(): Unit = ()
+@main def b(): Unit = ()
+### 3 g1_undef
+import ifj26.*
+def f(a: Int): Int = b
+@main def run(): Unit = ()
+### 6 g2_assign_type
+import ifj26.*
+@main def run(): Unit =
+    var a = 1
+    a = "s"
+### 6 g2_bool_store
+import ifj26.*
+@main def run(): Unit =
+    val b = 1 < 2
+### 6 g2_cond
+import ifj26.*
+@main def run(): Unit =
+    while 1 do
+        ()
+### 2 g2_else_indent
+import ifj26.*
+@main def run(): Unit =
+    if 1 < 2 then
+        ()
+      else
+        ()
+### 2 g2_empty_block
+import ifj26.*
+@main def run(): Unit =
+    if 1 < 2 then
+    else
+        ()
+### 0 g2_fact
+import ifj26.*
+def factorial(n: Int): Int =
+    var result = 1
+    var i: Int = n
+    while i > 1 do
+        result = result * i
+        i = i - 1
+    result
+ 
+@main def run(): Unit =
+    val n = 5
+    var s = "abc".length; s = s + 1;
+    if n < 5 then
+        val x = "shadow"
+        x
+    else
+        ()
+    return
+### 2 g2_if_after_semi
+import ifj26.*
+@main def run(): Unit =
+    var a = 1; if a < 2 then
+        ()
+    else
+        ()
+### 7 g2_immut
+import ifj26.*
+@main def run(): Unit =
+    val a = 1
+    a = 2
+### 6 g2_member_err
+import ifj26.*
+@main def run(): Unit =
+    val b = "x".toInt
+### 0 g2_nested
+import ifj26.*
+@main def run(): Unit =
+    var i = 0
+    while i < 3 do
+        if i == 1 then
+            i = i + 2
+        else
+            i = i + 1
+### 2 g2_noelse
+import ifj26.*
+@main def run(): Unit =
+    if 1 < 2 then
+        ()
+### 4 g2_redef
+import ifj26.*
+@main def run(): Unit =
+    val a = 1
+    val a = 2
+### 2 g2_relchain
+import ifj26.*
+@main def run(): Unit =
+    if 1 < 2 < 3 then
+        ()
+    else
+        ()
+### 3 g2_scope
+import ifj26.*
+@main def run(): Unit =
+    if 1 < 2 then
+        val a = 1
+        a
+    else
+        ()
+    a
+ 
+# ===== Volani (skupina 3) =====
+### 5 c_argc
+import ifj26.*
+@main def run(): Unit =
+    print(1, 2)
+### 5 c_argtype
+import ifj26.*
+def f(a: Int): Int = a
+@main def run(): Unit =
+    f("s")
+### 5 c_bool_arg
+import ifj26.*
+@main def run(): Unit =
+    print(1 < 2)
+### 0 c_fact
+import ifj26.*
+def factorial(n: Int): Int =
+    var result = 1
+    var i: Int = n
+    while i > 1 do
+        result = result * i
+        i = i - 1
+    result
+ 
+@main def runFoo(): Unit =
+    val n = readInt()
+    val result = factorial(n)
+    print(result)
+    print("\n")
+### 0 c_forward
+import ifj26.*
+@main def run(): Unit =
+    print(later(2))
+def later(a: Int): Int = a * 2
+### 0 c_funexp
+import ifj26.*
+def factorial(n: Int): Int = n
+@main def run(): Unit =
+    val result = 2 * factorial(readInt() + 1)
+    print(toStr(result + strLength(subStr("abcd", 1, 3))))
+### 5 c_lists_extra
+import ifj26.*
+def f(a: Int): Int = a
+@main def run(): Unit =
+    print(f(1)(2))
+### 5 c_lists_missing
+import ifj26.*
+def add(a: Int)(b: Int): Int = a + b
+@main def run(): Unit =
+    print(add(1))
+### 0 c_member
+import ifj26.*
+def f(a: Int): Double = a
+@main def run(): Unit =
+    val s = f(3).toInt.toString
+    print(s.length)
+### 5 c_nolist_as_value
+import ifj26.*
+def add(a: Int)(b: Int): Int = a + b
+@main def run(): Unit =
+    val x = add
+### 0 c_paramlists
+import ifj26.*
+def answer: Int = 42
+def answerWithParens(): Int = 42
+def add(a: Int)(b: Int)(c: Int): Int = a + b + c
+def offset()(value: Int): Int = value + 1
+@main def run(): Unit =
+    val x = answer
+    val y = answerWithParens()
+    val sum = add(x)(y)(1)
+    val result = offset()(sum)
+    print(result)
+### 0 c_paren_call
+import ifj26.*
+def f(a: Int): Int = a
+@main def run(): Unit =
+    val x = (f(1) + 2) * f(3)
+    x
+### 0 c_print
+import ifj26.*
+@main def run(): Unit =
+    print(1)
+    print("a" + "b")
+### 6 c_ret_type
+import ifj26.*
+def f(): String = "a"
+@main def run(): Unit =
+    val x: Int = f()
+### 2 c_trail_same
+import ifj26.*
+@main def run(): Unit =
+    print(1,)
+### 0 c_trailing
+import ifj26.*
+@main def run(): Unit =
+    print(subStr(
+        "abc",
+        0,
+        1,
+    ))
+### 3 c_undef
+import ifj26.*
+@main def run(): Unit =
+    foo(1)
+ 
+# ===== Navratove hodnoty (semantika A, B, C, E) =====
+### 6 b_bare_int
+import ifj26.*
+def f(): Int =
+    return
+@main def run(): Unit = ()
+### 0 b_double
+import ifj26.*
+def f(): Double =
+    return 1
+@main def run(): Unit = ()
+### 6 b_notype
+import ifj26.*
+def f() =
+    return 1
+@main def run(): Unit = ()
+### 0 b_ok
+import ifj26.*
+def f(): Int =
+    return 1
+@main def run(): Unit = ()
+### 6 b_type
+import ifj26.*
+def f(): Int =
+    return "a"
+@main def run(): Unit = ()
+### 0 b_unit_val
+import ifj26.*
+def f(): Unit =
+    return 5
+@main def run(): Unit = ()
+### 6 c_bool_body
+import ifj26.*
+def g(a: Int) = a < 2
+@main def run(): Unit = ()
+### 6 c_if_nested_bad
+import ifj26.*
+def f(a: Int): Int =
+    if a < 1 then
+        return 1
+    else
+        if a < 5 then
+            return 2
+        else
+            3
+@main def run(): Unit = ()
+### 0 c_if_nested_ret
+import ifj26.*
+def f(a: Int): Int =
+    if a < 1 then
+        return 1
+    else
+        if a < 5 then
+            return 2
+        else
+            return 3
+@main def run(): Unit = ()
+### 0 c_if_returns
+import ifj26.*
+def f(a: Int): Int =
+    if a < 1 then
+        return 1
+    else
+        return 2
+@main def run(): Unit = ()
+### 0 c_if_unit
+import ifj26.*
+def f(a: Int) =
+    if a < 1 then
+        print(1)
+    else
+        ()
+@main def run(): Unit = ()
+### 6 c_if_value
+import ifj26.*
+def f(a: Int): Int =
+    if a < 1 then
+        1
+    else
+        2
+@main def run(): Unit = ()
+### 6 c_infer_use
+import ifj26.*
+def g(a: Int) = a * 2
+@main def run(): Unit =
+    val s: String = g(1)
+### 0 c_int_double
+import ifj26.*
+def f(): Double = 1
+@main def run(): Unit = ()
+### 6 c_ret_string
+import ifj26.*
+def f(): String = 1
+@main def run(): Unit = ()
+### 0 c_semi_last
+import ifj26.*
+def f(): Int =
+    var a = 1; a = a + 1; a;
+@main def run(): Unit = ()
+### 6 c_vardef_end
+import ifj26.*
+def f(): Int =
+    val a = 1
+@main def run(): Unit = ()
+### 6 c_while_end
+import ifj26.*
+def f(): Int =
+    var i = 0
+    while i < 3 do
+        i = i + 1
+@main def run(): Unit = ()
+### 0 e_main_explicit_ret
+import ifj26.*
+@main def run(): Unit =
+    print(1)
+    return
+### 6 e_main_infer
+import ifj26.*
+@main def run() = 1
+### 0 e_main_infer_ok
+import ifj26.*
+@main def run() =
+    print(1)
+# ===== Odvozeni navratoveho typu na pozadani (semantika D) =====
+### 0 d_forward_ok
+import ifj26.*
+@main def run(): Unit =
+    print(g(1) + 1.5)
+def g(a: Int) = a * 2
+### 6 d_forward_type
+import ifj26.*
+@main def run(): Unit =
+    val s: String = g(1)
+def g(a: Int) = a * 2
+### 6 d_forward_nolist
+import ifj26.*
+@main def run(): Unit =
+    val s: String = answer
+def answer = 42
+### 0 d_forward_chain
+import ifj26.*
+@main def run(): Unit =
+    val s: String = a()
+def a() = b() + "x"
+def b() = "y"
+### 6 d_recursion_notype
+import ifj26.*
+def f(n: Int) = f(n)
+@main def run(): Unit = ()
+### 0 d_recursion_typed
+import ifj26.*
+def f(n: Int): Int =
+    if n < 1 then
+        return 0
+    else
+        return f(n - 1)
+@main def run(): Unit = ()
+### 6 d_mutual_notype
+import ifj26.*
+def a() = b()
+def b() = a()
+@main def run(): Unit = ()
+### 0 d_mutual_typed
+import ifj26.*
+def a(n: Int): Int = b(n)
+def b(n: Int) = a(n)
+@main def run(): Unit = ()
+### 6 d_twice_called
+import ifj26.*
+@main def run(): Unit =
+    val x = g()
+    val y = g()
+    val z: Int = x + y
+def g() = "s"
+### 3 d_error_inside
+import ifj26.*
+@main def run(): Unit =
+    print(g())
+def g() = nonexistent

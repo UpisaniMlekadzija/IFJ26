@@ -9,7 +9,8 @@
 #define SCANNER_H
 
 /* Taken from previous version (IFJ25), modified: tokens of IFJ26 */
-typedef enum {
+typedef enum
+{
     TOKEN_DEF,
     TOKEN_DO,
     TOKEN_DOUBLE_TYPE,
@@ -58,14 +59,16 @@ typedef enum {
     TOKEN_DEDENT,
 } token_type;
 
-typedef union {
+typedef union
+{
     long long int_val;
     double float_val;
     char *str_val;
 } token_value;
 
 /* Taken from previous version (IFJ25), modified: value is a union, added indent */
-typedef struct {
+typedef struct
+{
     token_type type;
     token_value value;
     int indent;

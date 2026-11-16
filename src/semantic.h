@@ -13,6 +13,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+
 // Popis funkce (uzivatelske i vestavene)
 //
 // Parametry vsech seznamu jsou ulozeny za sebou v params, list_sizes udava
