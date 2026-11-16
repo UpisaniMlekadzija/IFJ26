@@ -425,8 +425,7 @@ static int apply_member(parser_t *p, vector_t *stack)
     {
         TRY(member_type(member, recv, &top->type));
     }
-    // CODEGEN P6 TODO: generator zatim nema funkci pro cleny, az ji Sava prida:
-    // GEN(cg_member(member, recv));
+    GEN(cg_member(member, recv));
     return parser_advance(p);
 }
 

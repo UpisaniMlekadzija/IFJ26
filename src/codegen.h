@@ -89,6 +89,9 @@ bool cg_is_builtin(const char *name);
 
 int cg_call(const char *name);
 
+// VALMEM member (length, toInt, toString, floor) applied to value on top
+int cg_member(const char *name, data_type recv);
+
 /* ---------------------------------------------------------------------------
  * Ridici struktury (podminka je hodnota typu bool na zasobniku)
  * ------------------------------------------------------------------------- */

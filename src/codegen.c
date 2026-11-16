@@ -26,6 +26,16 @@ static int label_counter = 0;    // unikatni navesti if/while
 static vector_t locals;          // char *: promenne funkce (DEFVAR v prologu)
 static vector_t params;          // char *: parametry v poradi (ukazuji do locals)
 
+// Visible variable: name in source -> unique name in IFJcode26 (shadowing)
+typedef struct {
+    char *name;
+    char *uniq; // points to locals
+} binding;
+
+static vector_t bindings;        // binding: stack of visible variables
+static vector_t scope_marks;     // size_t: size of bindings at start of block
+static int var_counter =0;       // suffix of unique names
+
 /* ---------------------------------------------------------------------------
  * Vestavene funkce
  * ------------------------------------------------------------------------- */
@@ -42,13 +52,15 @@ typedef enum {
     BI_ORD,
     BI_CHR,
     BI_IDIV, // internal: integer division rounded towards zero
+    BI_FLOOR, // internal: Double member .floor (VALMEM)
     BI_COUNT
 } builtin_id;
 
 static const char *builtin_names[BI_COUNT] = {
     "print", "readLine", "readInt", "readDouble", "toStr",
     "toInt", "strLength", "subStr", "ord", "chr",
-    "$idiv" // not a valid identifier
+    "$idiv", // not a valid identifier
+    "$floor"
 };
 
 // Kod vestavenych funkci; stejna konvence jako uzivatelske funkce.
@@ -240,6 +252,26 @@ static const char *builtin_code[BI_COUNT] = {
         "PUSHS LF@q\n"
         "POPFRAME\n"
         "RETURN\n",
+
+    /* FLOAT2INT truncates towards zero, for negative non-integer value
+     * the result is decreased by 1 */
+    [BI_FLOOR] =
+        "LABEL $bi$$floor\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@x\n"
+        "DEFVAR LF@f\n"
+        "DEFVAR LF@c\n"
+        "POPS LF@x\n"
+        "FLOAT2INT LF@f LF@x\n"
+        "INT2FLOAT LF@f LF@f\n"
+        "LT LF@c LF@x LF@f\n"
+        "JUMPIFEQ $bi$floor$end LF@c bool@false\n"
+        "SUB LF@f LF@f float@0x1p+0\n"
+        "LABEL $bi$floor$end\n"
+        "PUSHS LF@f\n"
+        "POPFRAME\n"
+        "RETURN\n",
 };
 
 static bool builtin_used[BI_COUNT];
@@ -291,25 +323,46 @@ static void free_str_item(void *item) {
     free(*(char **)item);
 }
 
-// Zaregistruje promennou funkce (kazde jmeno jen jednou)
-static int declare_local(const char *name, char **stored) {
-    for (size_t i = 0; i < vector_size(&locals); i++) {
-        *stored = *VECTOR_AT_AS(&locals, i, char *);
-        if (strcmp(*stored, name) == 0)
-            return OK;
-    }
-    *stored = str_dup(name);
-    if (*stored == NULL || !vector_push(&locals, stored)) {
+static void free_binding_item(void *item){
+    free(((binding *)item)->name);
+}
+
+/* Creates new variable name$n of the function and makes it visible as name */
+static int declare_local(const char *name, char **stored){
+    int len= snprintf(NULL, 0, "%s$%d", name, var_counter);
+    *stored = malloc((size_t)len + 1);
+    if(*stored == NULL)
+        return INT_ERROR;
+    snprintf(*stored, (size_t)len + 1, "%s$%d", name, var_counter++);
+    if(!vector_push(&locals, stored)){
         free(*stored);
         return INT_ERROR;
     }
+
+    binding b ={str_dup(name), *stored};
+    if(b.name == NULL || !vector_push(&bindings, &b)){
+        free(b.name);
+        return INT_ERROR;
+    }
     return OK;
+}
+
+/* Unique name of the innermost visible variable name */
+static const char *lookup(const char *name){
+    for(size_t i = vector_size(&bindings); i > 0; i--){
+        binding *b= VECTOR_AT_AS(&bindings, i - 1, binding);
+        if(strcmp(b->name, name) == 0)
+            return b->uniq;
+    }
+    return NULL;
 }
 
 // Uvolni stav prave generovane funkce
 static void function_state_free(void) {
     vector_free_with(&locals, free_str_item);
     vector_free(&params);
+    vector_free_with(&bindings, free_binding_item);
+    vector_free(&scope_marks);
     if (in_function)
         ds_free(&body);
     free(func_name);
@@ -331,6 +384,9 @@ int cg_init(void) {
     memset(builtin_used, 0, sizeof(builtin_used));
     vector_init(&locals, sizeof(char *));
     vector_init(&params, sizeof(char *));
+    vector_init(&bindings, sizeof(binding));
+    vector_init(&scope_marks, sizeof(size_t));
+    var_counter= 0;
     initialized = true;
     return OK;
 }
@@ -428,13 +484,20 @@ int cg_return(bool has_value) {
  * Bloky
  * ------------------------------------------------------------------------- */
 
-int cg_block_start(void) {
-    // TODO: zapamatovat si zacatek rozsahu (prekryti promennych)
-    return OK;
+int cg_block_start(void){
+    size_t mark =vector_size(&bindings);
+    return vector_push(&scope_marks, &mark) ? OK : INT_ERROR;
 }
 
-int cg_block_end(void) {
-    // TODO: zrusit promenne rozsahu
+/* Variables of the block stop being visible (DEFVAR stays in prolog) */
+int cg_block_end(void){
+    size_t mark;
+    if(!vector_pop(&scope_marks, &mark))
+        return INT_ERROR;
+    binding b;
+    while(vector_size(&bindings) > mark && vector_pop(&bindings, &b)){
+        free(b.name);
+    }
     return OK;
 }
 
@@ -448,8 +511,11 @@ int cg_var_def(const char *name) {
     return emit("POPS LF@%s", stored);
 }
 
-int cg_assign(const char *name) {
-    return emit("POPS LF@%s", name);
+int cg_assign(const char *name){
+    const char *uniq= lookup(name);
+    if(uniq == NULL)
+        return INT_ERROR;
+    return emit("POPS LF@%s", uniq);
 }
 
 int cg_discard(void) {
@@ -501,7 +567,10 @@ int cg_push_literal(const token *tok){
 }
 
 int cg_push_var(const char *name){
-    return emit("PUSHS LF@%s", name);
+    const char *uniq =lookup(name);
+    if(uniq == NULL)
+        return INT_ERROR;
+    return emit("PUSHS LF@%s", uniq);
 }
 
 int cg_push_unit(void){
@@ -639,6 +708,20 @@ int cg_call(const char *name) {
 
     builtin_used[id]= true;
     return emit("CALL $bi$%s", name);
+}
+
+/* VALMEM: member is the same as call of builtin function with one argument */
+int cg_member(const char *name, data_type recv){
+    (void)recv; // toStr converts by type of value at runtime
+    if(strcmp(name, "toString") == 0)
+        return cg_call("toStr");
+    if(strcmp(name, "length") == 0)
+        return cg_call("strLength");
+    if(strcmp(name, "floor") == 0)
+        return cg_call("$floor");
+    if(strcmp(name, "toInt") == 0)
+        return cg_call("toInt");
+    return INT_ERROR;
 }
 
 /* ---------------------------------------------------------------------------
