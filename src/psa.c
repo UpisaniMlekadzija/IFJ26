@@ -52,14 +52,17 @@
 typedef enum
 {
     PSA_UMINUS, // unarni -
+    PSA_NOT,    // !  (BOOLTHEN)
     PSA_MULDIV, // * /
     PSA_ADDSUB, // + -
     PSA_REL,    // < <= > >=
     PSA_EQ,     // == !=
+    PSA_AND,    // && (BOOLTHEN)
+    PSA_OR,     // || (BOOLTHEN)
     PSA_LPAR,   // (
     PSA_RPAR,   // )
     PSA_ID,     // identifikator, literal
-    PSA_END,    // $ (dno zasobniku / konec vyrazu)
+    PSA_END,    // $
     PSA_SYM_COUNT
 } psa_sym;
 
@@ -82,16 +85,19 @@ typedef struct
 
 // < shift se zarazkou, = shift bez zarazky, > redukce, A prijeti, X chyba
 static const char table[PSA_SYM_COUNT][PSA_SYM_COUNT] = {
-    //            U    M    A    R    E    (    )    i    $
-    /* U */ {'<', '>', '>', '>', '>', '<', '>', '<', '>'},
-    /* M */ {'<', '>', '>', '>', '>', '<', '>', '<', '>'},
-    /* A */ {'<', '<', '>', '>', '>', '<', '>', '<', '>'},
-    /* R */ {'<', '<', '<', 'X', '>', '<', '>', '<', '>'},
-    /* E */ {'<', '<', '<', '<', 'X', '<', '>', '<', '>'},
-    /* ( */ {'<', '<', '<', '<', '<', '<', '=', '<', 'X'},
-    /* ) */ {'X', '>', '>', '>', '>', 'X', '>', 'X', '>'},
-    /* i */ {'X', '>', '>', '>', '>', 'X', '>', 'X', '>'},
-    /* $ */ {'<', '<', '<', '<', '<', '<', 'X', '<', 'A'},
+    //            U    N    M    A    R    E    &    |    (    )    i    $
+    /* U */ {'<', '<', '>', '>', '>', '>', '>', '>', '<', '>', '<', '>'},
+    /* N */ {'<', '<', '>', '>', '>', '>', '>', '>', '<', '>', '<', '>'},
+    /* M */ {'<', '<', '>', '>', '>', '>', '>', '>', '<', '>', '<', '>'},
+    /* A */ {'<', '<', '<', '>', '>', '>', '>', '>', '<', '>', '<', '>'},
+    /* R */ {'<', '<', '<', '<', 'X', '>', '>', '>', '<', '>', '<', '>'},
+    /* E */ {'<', '<', '<', '<', '<', 'X', '>', '>', '<', '>', '<', '>'},
+    /* & */ {'<', '<', '<', '<', '<', '<', '>', '>', '<', '>', '<', '>'},
+    /* | */ {'<', '<', '<', '<', '<', '<', '<', '>', '<', '>', '<', '>'},
+    /* ( */ {'<', '<', '<', '<', '<', '<', '<', '<', '<', '=', '<', 'X'},
+    /* ) */ {'X', 'X', '>', '>', '>', '>', '>', '>', 'X', '>', 'X', '>'},
+    /* i */ {'X', 'X', '>', '>', '>', '>', '>', '>', 'X', '>', 'X', '>'},
+    /* $ */ {'<', '<', '<', '<', '<', '<', '<', '<', '<', 'X', '<', 'A'},
 };
 
 static bool is_terminal(const void *ptr)
@@ -121,6 +127,12 @@ static psa_sym input_symbol(const token *tok, int depth, bool prev_operand)
     case TOKEN_MULTIPLY:
     case TOKEN_DIVIDE:
         return PSA_MULDIV;
+    case TOKEN_NEG:
+        return PSA_NOT;
+    case TOKEN_AND:
+        return PSA_AND;
+    case TOKEN_OR:
+        return PSA_OR;
     case TOKEN_LT:
     case TOKEN_LTE:
     case TOKEN_GT:
@@ -137,6 +149,8 @@ static psa_sym input_symbol(const token *tok, int depth, bool prev_operand)
     case TOKEN_INT_LITERAL:
     case TOKEN_FLOAT_LITERAL:
     case TOKEN_STRING_LITERAL:
+    case TOKEN_TRUE:
+    case TOKEN_FALSE:
         return PSA_ID;
     default:
         return PSA_END;
@@ -185,6 +199,10 @@ static int reduce_operand(parser_t *p, const psa_item_t *i, data_type *type)
     case TOKEN_STRING_LITERAL:
         *type = STRING;
         break;
+    case TOKEN_TRUE:
+    case TOKEN_FALSE:
+        *type = BOOL;
+        break;
     case TOKEN_IDENTIFIER:
         return resolve_identifier(p, i->val.str_val, type);
     default:
@@ -204,17 +222,23 @@ static int reduce_unary(const psa_item_t *e, data_type *type)
     return OK;
 }
 
+// E -> ! E (BOOLTHEN)
+static int reduce_not(const psa_item_t *e, data_type *type)
+{
+    if (e->type != BOOL)
+    {
+        return SEM_ERROR_TYPE;
+    }
+    *type = BOOL;
+    return OK;
+}
+
 // E -> E op E
 // fallthrough
 static int reduce_binary(const psa_item_t *l, token_type op, const psa_item_t *r, data_type *type)
 {
     data_type lt = l->type;
     data_type rt = r->type;
-
-    if (lt == BOOL || rt == BOOL)
-    {
-        return SEM_ERROR_TYPE;
-    }
 
     bool numeric = is_numeric(lt) && is_numeric(rt);
     data_type num_type = (lt == DOUBLE || rt == DOUBLE) ? DOUBLE : INT;
@@ -257,7 +281,15 @@ static int reduce_binary(const psa_item_t *l, token_type op, const psa_item_t *r
         }
         *type = BOOL;
         return OK;
-
+    case TOKEN_AND:
+    case TOKEN_OR:
+        if (lt != BOOL || rt != BOOL)
+        {
+            return SEM_ERROR_TYPE;
+        }
+        *type = BOOL;
+        return OK;
+        
     default:
         return SYN_ERROR;
     }
@@ -326,6 +358,11 @@ static int reduce(parser_t *p, vector_t *stack)
             GEN(cg_unary_minus(type)); // CODEGEN P3
         }
     }
+    else if (count == 2 && rhs[0].kind == PSA_TERM && rhs[0].sym == PSA_NOT && rhs[1].kind == PSA_NONTERM)
+    {
+        res = sem ? reduce_not(&rhs[1], &type) : OK;
+        // TODO krok 7: GEN(cg_not());
+    }
     else if (count == 3 && rhs[0].kind == PSA_TERM && rhs[0].sym == PSA_LPAR &&
              rhs[1].kind == PSA_NONTERM &&
              rhs[2].kind == PSA_TERM && rhs[2].sym == PSA_RPAR)
@@ -375,10 +412,6 @@ static int shift(parser_t *p, vector_t *stack, psa_sym sym, int *depth)
 // E -> E . id (VALMEM): typ vysledku clenu
 static int member_type(const char *name, data_type recv, data_type *type)
 {
-    if (recv == BOOL)
-    {
-        return SEM_ERROR_TYPE;
-    }
     if (strcmp(name, "toString") == 0)
     {
         *type = STRING;
