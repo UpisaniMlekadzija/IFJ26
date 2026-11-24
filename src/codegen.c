@@ -685,6 +685,20 @@ int cg_not(void){
     return emit("NOTS");
 }
 
+int cg_logic_left(token_type op, int *id){
+    *id = label_counter++;
+    TRY(emit("POPS GF@%%r"));
+    TRY(emit("PUSHS GF@%%r"));
+    TRY(emit("PUSHS GF@%%r"));
+    TRY(emit(op == TOKEN_AND ? "PUSHS bool@false" : "PUSHS bool@true"));
+    TRY(emit("JUMPIFEQS $logic$%d", *id));
+    return emit("POPS GF@%%trash");
+}
+
+int cg_logic_end(int id){
+    return emit("LABEL $logic$%d", id);
+}
+
 /* ---------------------------------------------------------------------------
  * Volani funkci
  * ------------------------------------------------------------------------- */

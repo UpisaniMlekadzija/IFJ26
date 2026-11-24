@@ -81,6 +81,7 @@ typedef struct
     token_value val;
     bool is_call;
     data_type type;
+    int label;
 } psa_item_t;
 
 // < shift se zarazkou, = shift bez zarazky, > redukce, A prijeti, X chyba
@@ -379,7 +380,14 @@ static int reduce(parser_t *p, vector_t *stack)
         res = sem ? reduce_binary(&rhs[0], rhs[1].tok, &rhs[2], &type) : OK;
         if (res == OK)
         {
-            GEN(cg_binary_op(rhs[1].tok, rhs[0].type, rhs[2].type)); // CODEGEN P5
+            if (rhs[1].sym == PSA_AND || rhs[1].sym == PSA_OR)
+            {
+                GEN(cg_logic_end(rhs[1].label));
+            }
+            else
+            {
+                GEN(cg_binary_op(rhs[1].tok, rhs[0].type, rhs[2].type)); // CODEGEN P5
+            }
         }
     }
 
@@ -396,6 +404,10 @@ static int reduce(parser_t *p, vector_t *stack)
 static int shift(parser_t *p, vector_t *stack, psa_sym sym, int *depth)
 {
     psa_item_t item = {.kind = PSA_TERM, .sym = sym, .tok = p->cur->tok.type, .val = p->cur->tok.value};
+    if (sym == PSA_AND || sym == PSA_OR)
+    {
+        GEN(cg_logic_left(item.tok, &item.label));
+    }
     if (!vector_push(stack, &item))
     {
         return INT_ERROR;
