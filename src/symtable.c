@@ -23,7 +23,6 @@ struct node
 struct symtbl
 {
     struct node *root;
-    int node_count;
 };
 
 // initialization for symtable struct
@@ -32,15 +31,13 @@ struct symtbl* init_symtable(void)
     struct symtbl *stbl = malloc(sizeof(struct symtbl)); 
     if (stbl == NULL) return NULL;
 
-    stbl->node_count = 0;
-
     stbl->root = NULL;
 
     return stbl;
 }
 
 // new node creation
-static struct node* create(const symbol *symbl) // const 
+static struct node* create(const symbol *symbl)
 {
     struct node *new_node = (struct node*) malloc(sizeof(struct node));
 
@@ -81,7 +78,7 @@ static struct node* create(const symbol *symbl) // const
     return new_node;
 }
 
-// find max value (used in tree_height) taken from IAL 2026/27 presentation 
+// find max value taken from IAL 2026/27 presentation 
 static int max (int n1, int n2)
 {
     return (n1 > n2) ? n1 : n2;
@@ -236,8 +233,6 @@ bool insert_symbol(struct symtbl *stbl, symbol *sym)
     bool inserted = false;
     stbl->root = insert_node(stbl->root, sym, &inserted);
     
-    if (inserted) stbl->node_count++;
-    
     return inserted;
 }
 
@@ -274,109 +269,6 @@ symbol* search_symbol(struct symtbl *stbl, const char *name)
     if (temp == NULL) return NULL; 
 
     return &temp->Psym;
-}
-
-// find the least valuable node inside the tree, taken from IAL 2025/26 presentation
-static struct node *BVSmin(struct node *root)
-{
-    if (root->left == NULL)
-    {
-        return root;
-    }
-    else
-    {
-        return BVSmin(root->left);
-    }
-}
-
-// deletes one node with a specific key and send end_state back (used for specific node deletion)
-static struct node *delete_node(struct node *root, const char *name, bool *end_state)
-    {
-    if (root == NULL) return NULL;
-
-    int cmp = strcmp(name, root->Psym.name);
-
-    if (cmp < 0)
-    {
-        root->left = delete_node(root->left, name, end_state);
-    }    
-    else if (cmp > 0)
-    {
-        root->right = delete_node(root->right, name, end_state);
-    }
-    else
-    {
-        *end_state = true; // found the specific node that is supposed to be deleted
-
-        if ((root->left == NULL) || (root->right == NULL))
-        {
-            struct node *temp = root->left ? root->left : root->right;
-        
-            free(root->Psym.name);
-            free(root->Psym.FCE_parameter_types);
-
-            if (temp == NULL)
-            {
-                temp = root;
-                root = NULL;
-            }
-            else
-            {
-                *root = *temp;
-            }
-            free(temp);
-        }
-        else
-        {
-            struct node *temp = BVSmin(root->right);
-
-            symbol tmp = root->Psym;
-            root->Psym = temp->Psym;
-            temp->Psym = tmp;
-
-            root->right = delete_node(root->right, temp->Psym.name, end_state);
-        }
-    }
-
-    if (root == NULL) return NULL;
-
-    height_update(root);
-
-    int balance = balance_factor(root);
-    if (balance > 1 && balance_factor(root->left) >= 0)
-    {
-        return rotate_right(root);
-    }
-    else if (balance > 1 && balance_factor(root->left) < 0)
-    {
-        root->left = rotate_left(root->left);
-        return rotate_right(root);
-    }
-    else if (balance < -1 && balance_factor(root->right) <= 0)
-    {
-        return rotate_left(root);
-    }
-    else if (balance < -1 && balance_factor(root->right) > 0)
-    {
-        root->right = rotate_right(root->right);
-        return rotate_left(root);
-    }
-
-    return root;
-}
-
-// deletes a specific symbol
-bool delete_symbol(struct symtbl *stbl, const char *name)
-{
-    bool deleted = false;
-    if (stbl == NULL || name == NULL) return deleted;
-
-    stbl->root = delete_node(stbl->root, name, &deleted);
-
-    if (deleted) stbl->node_count--;
-    
-    return deleted;
-
 }
 
 // destroys node (used for deleting whole tree) taken from IAL 2026/27 presentation 

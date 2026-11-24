@@ -36,8 +36,8 @@ typedef struct Symbol
     char *name;                     // symbol name
     data_type Dtype;                // symbol data type 
     id_type IDtype;                 // symbol identifier type
-    size_t index;
-    int number_of_parameters;       // for functions only, else 0
+    size_t index;                   // indexes
+    int number_of_parameters;       // for functions only
     data_type *FCE_parameter_types; // array of types with a lenght of number_of_parameters
 } symbol;
 
@@ -55,8 +55,5 @@ bool insert_symbol(struct symtbl *stbl, symbol *sym);
 
 // search for symbol using its name
 symbol *search_symbol(struct symtbl *stbl, const char *name);
-
-// delete symbol using its name
-bool delete_symbol(struct symtbl *stbl, const char *name);
 
 #endif
