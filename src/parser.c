@@ -952,29 +952,41 @@ static int parse_block(parser_t *p, block_result_t *res)
     scope_pop(p);
     return OK;
 }
-// 46  <if> -> IF <expr> THEN EOL <block> ELSE EOL <block>
+// 46  <if> -> IF <expr> THEN EOL <block> [ELSE (EOL <block> | <if>)]
 static int parse_if(parser_t *p, block_result_t *res)
 {
     data_type type;
     int id = 0;
     block_result_t then_res;
-    block_result_t else_res;
+    block_result_t else_res = {.type = UNIT};
+    bool has_else = false;
     TRY(expect(p, TOKEN_IF));
     TRY(parse_expression(p, &type));
     TRY(sem_condition(p, type));
-    GEN(cg_if_start(&id)); // CODEGEN G11: podminka je na zasobniku
+    GEN(cg_if_start(&id));
     TRY(expect(p, TOKEN_THEN));
     TRY(expect(p, TOKEN_EOL));
     TRY(parse_block(p, &then_res));
-    GEN(cg_if_else(id)); // CODEGEN G12
-    TRY(expect(p, TOKEN_ELSE)); // zarovnani s if zajistuji DEDENTy
-    TRY(expect(p, TOKEN_EOL));
-    TRY(parse_block(p, &else_res));
-    GEN(cg_if_end(id)); // CODEGEN G13
+    GEN(cg_if_else(id));
+    if (p->cur->tok.type == TOKEN_ELSE)
+    {
+        has_else = true;
+        TRY(parser_advance(p));
+        if (p->cur->tok.type == TOKEN_IF)
+        {
+            TRY(parse_if(p, &else_res));
+        }
+        else
+        {
+            TRY(expect(p, TOKEN_EOL));
+            TRY(parse_block(p, &else_res));
+        }
+    }
+    GEN(cg_if_end(id));
 
     res->type = UNIT;
-    res->returns = then_res.returns && else_res.returns;
-    res->if_value = !res->returns && !(is_unit(&then_res) && is_unit(&else_res));
+    res->returns = has_else && then_res.returns && else_res.returns;
+    res->if_value = has_else && !res->returns && !(is_unit(&then_res) && is_unit(&else_res));
     res->has_value = false;
     return OK;
 }

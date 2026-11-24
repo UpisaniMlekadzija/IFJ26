@@ -51,6 +51,7 @@ typedef enum {
     BI_SUB_STR,
     BI_ORD,
     BI_CHR,
+    BI_READ_BOOL,
     BI_IDIV, // internal: integer division rounded towards zero
     BI_FLOOR, // internal: Double member .floor (VALMEM)
     BI_COUNT
@@ -58,7 +59,7 @@ typedef enum {
 
 static const char *builtin_names[BI_COUNT] = {
     "print", "readLine", "readInt", "readDouble", "toStr",
-    "toInt", "strLength", "subStr", "ord", "chr",
+    "toInt", "strLength", "subStr", "ord", "chr", "readBoolean",
     "$idiv", // not a valid identifier
     "$floor"
 };
@@ -126,6 +127,21 @@ static const char *builtin_code[BI_COUNT] = {
         "JUMPIFNEQ $bi$readDouble$ok LF@t string@nil\n"
         "MOVE LF@v float@0x0p+0\n"
         "LABEL $bi$readDouble$ok\n"
+        "PUSHS LF@v\n"
+        "POPFRAME\n"
+        "RETURN\n",
+    
+    [BI_READ_BOOL] =
+        "LABEL $bi$readBoolean\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@v\n"
+        "DEFVAR LF@t\n"
+        "READ LF@v bool\n"
+        "TYPE LF@t LF@v\n"
+        "JUMPIFNEQ $bi$readBoolean$ok LF@t string@nil\n"
+        "MOVE LF@v bool@false\n"
+        "LABEL $bi$readBoolean$ok\n"
         "PUSHS LF@v\n"
         "POPFRAME\n"
         "RETURN\n",

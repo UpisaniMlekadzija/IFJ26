@@ -361,7 +361,10 @@ static int reduce(parser_t *p, vector_t *stack)
     else if (count == 2 && rhs[0].kind == PSA_TERM && rhs[0].sym == PSA_NOT && rhs[1].kind == PSA_NONTERM)
     {
         res = sem ? reduce_not(&rhs[1], &type) : OK;
-        // TODO krok 7: GEN(cg_not());
+        if (res == OK)
+        {
+            GEN(cg_not());
+        }
     }
     else if (count == 3 && rhs[0].kind == PSA_TERM && rhs[0].sym == PSA_LPAR &&
              rhs[1].kind == PSA_NONTERM &&
