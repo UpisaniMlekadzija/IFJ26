@@ -2,7 +2,7 @@
  * Project : IFJ26 language compiler
  *
  * @brief Implementation of lexical analysis
- * @author Sava Rakic (xrakic00)
+ * @author Sava Rakic (xrakic00), Matej Stefan (xstefam00)
  */
 
 #include "scanner.h"

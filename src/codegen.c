@@ -2,7 +2,7 @@
  * Project : IFJ26 language compiler
  *
  * @brief Code generator (IFJcode26)
- * @author Sava Rakic (xrakic00)
+ * @author Sava Rakic (xrakic00), Matej Stefan (xstefam00)
  *
  */
 
@@ -51,13 +51,14 @@ typedef enum {
     BI_SUB_STR,
     BI_ORD,
     BI_CHR,
+    BI_READ_BOOL,
     BI_FLOOR, // internal: Double member .floor (VALMEM)
     BI_COUNT
 } builtin_id;
 
 static const char *builtin_names[BI_COUNT] = {
     "print", "readLine", "readInt", "readDouble", "toStr",
-    "toInt", "strLength", "subStr", "ord", "chr",
+    "toInt", "strLength", "subStr", "ord", "chr", "readBoolean",
     "$floor"
 };
 
@@ -124,6 +125,21 @@ static const char *builtin_code[BI_COUNT] = {
         "JUMPIFNEQ $bi$readDouble$ok LF@t string@nil\n"
         "MOVE LF@v float@0x0p+0\n"
         "LABEL $bi$readDouble$ok\n"
+        "PUSHS LF@v\n"
+        "POPFRAME\n"
+        "RETURN\n",
+    
+    [BI_READ_BOOL] =
+        "LABEL $bi$readBoolean\n"
+        "CREATEFRAME\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@v\n"
+        "DEFVAR LF@t\n"
+        "READ LF@v bool\n"
+        "TYPE LF@t LF@v\n"
+        "JUMPIFNEQ $bi$readBoolean$ok LF@t string@nil\n"
+        "MOVE LF@v bool@false\n"
+        "LABEL $bi$readBoolean$ok\n"
         "PUSHS LF@v\n"
         "POPFRAME\n"
         "RETURN\n",
@@ -600,6 +616,7 @@ int cg_binary_op(token_type op, data_type left, data_type right){
     case TOKEN_MULTIPLY:
         return emit("MULS");
     case TOKEN_DIVIDE:
+        // IDIV in ic26int rounds towards zero, same as IFJ26
         return emit(left == INT ? "IDIVS" : "DIVS");
     case TOKEN_LT:
         return emit("LTS");
@@ -636,6 +653,20 @@ int cg_unary_minus(data_type type){
 
 int cg_not(void){
     return emit("NOTS");
+}
+
+int cg_logic_left(token_type op, int *id){
+    *id = label_counter++;
+    TRY(emit("POPS GF@%%r"));
+    TRY(emit("PUSHS GF@%%r"));
+    TRY(emit("PUSHS GF@%%r"));
+    TRY(emit(op == TOKEN_AND ? "PUSHS bool@false" : "PUSHS bool@true"));
+    TRY(emit("JUMPIFEQS $logic$%d", *id));
+    return emit("POPS GF@%%trash");
+}
+
+int cg_logic_end(int id){
+    return emit("LABEL $logic$%d", id);
 }
 
 /* ---------------------------------------------------------------------------

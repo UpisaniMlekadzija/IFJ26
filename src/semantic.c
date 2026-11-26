@@ -30,6 +30,7 @@ static const struct
     {"subStr", STRING, 3, {STRING, INT, INT}},
     {"ord", INT, 2, {STRING, INT}},
     {"chr", STRING, 1, {INT}},
+    {"readBoolean", BOOL, 0, {UNKNOWN}},
 };
 
 // Vlozi jmeno funkce s indexem do funcs do stromu
