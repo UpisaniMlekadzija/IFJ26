@@ -374,10 +374,6 @@ symbol *parser_find_var(parser_t *p, const char *name)
 // konverze
 static bool type_assignable(data_type target, data_type value)
 {
-    if (value == BOOL)
-    {
-        return false;
-    }
     return target == value || (target == DOUBLE && value == INT);
 }
 
@@ -447,8 +443,7 @@ static void finish_signature(parser_t *p, bool is_main, size_t param_count, bool
 // val / var: typ inicializace a deklarace promenne
 static int sem_var_def(parser_t *p, const char *name, id_type kind, bool has_type, data_type type, data_type init_type)
 {
-    if (parser_semantic(p) &&
-        (has_type ? !type_assignable(type, init_type) : init_type == BOOL))
+    if (parser_semantic(p) && has_type && !type_assignable(type, init_type))
     {
         return SEM_ERROR_TYPE;
     }
@@ -540,7 +535,7 @@ static int sem_call_argument(call_ctx_t *call, data_type type)
     if (call->fn != NULL)
     {
         size_t list_size = *VECTOR_AT_AS(&call->fn->list_sizes, call->list, size_t);
-        if (call->count >= list_size || type == BOOL)
+        if (call->count >= list_size)
         {
             return SEM_ERROR_ARGS;
         }
@@ -606,7 +601,7 @@ static int sem_function_end(parser_t *p, const block_result_t *res, bool is_main
         return OK;
     }
     // Bez uvedeneho typu: odvodit z tela (return tu byt nemuze, hlida ho parse_ret_val)
-    if (res->if_value || res->type == BOOL)
+    if (res->if_value)
     {
         return SEM_ERROR_TYPE;
     }
@@ -634,6 +629,9 @@ static int parse_type(parser_t *p, data_type *type)
         break;
     case TOKEN_UNIT_TYPE:
         *type = UNIT;
+        break;
+    case TOKEN_BOOLEAN:      
+        *type = BOOL;
         break;
     default:
         return SYN_ERROR;
@@ -954,29 +952,41 @@ static int parse_block(parser_t *p, block_result_t *res)
     scope_pop(p);
     return OK;
 }
-// 46  <if> -> IF <expr> THEN EOL <block> ELSE EOL <block>
+// 46  <if> -> IF <expr> THEN EOL <block> [ELSE (EOL <block> | <if>)]
 static int parse_if(parser_t *p, block_result_t *res)
 {
     data_type type;
     int id = 0;
     block_result_t then_res;
-    block_result_t else_res;
+    block_result_t else_res = {.type = UNIT};
+    bool has_else = false;
     TRY(expect(p, TOKEN_IF));
     TRY(parse_expression(p, &type));
     TRY(sem_condition(p, type));
-    GEN(cg_if_start(&id)); // CODEGEN G11: podminka je na zasobniku
+    GEN(cg_if_start(&id));
     TRY(expect(p, TOKEN_THEN));
     TRY(expect(p, TOKEN_EOL));
     TRY(parse_block(p, &then_res));
-    GEN(cg_if_else(id)); // CODEGEN G12
-    TRY(expect(p, TOKEN_ELSE)); // zarovnani s if zajistuji DEDENTy
-    TRY(expect(p, TOKEN_EOL));
-    TRY(parse_block(p, &else_res));
-    GEN(cg_if_end(id)); // CODEGEN G13
+    GEN(cg_if_else(id));
+    if (p->cur->tok.type == TOKEN_ELSE)
+    {
+        has_else = true;
+        TRY(parser_advance(p));
+        if (p->cur->tok.type == TOKEN_IF)
+        {
+            TRY(parse_if(p, &else_res));
+        }
+        else
+        {
+            TRY(expect(p, TOKEN_EOL));
+            TRY(parse_block(p, &else_res));
+        }
+    }
+    GEN(cg_if_end(id));
 
     res->type = UNIT;
-    res->returns = then_res.returns && else_res.returns;
-    res->if_value = !res->returns && !(is_unit(&then_res) && is_unit(&else_res));
+    res->returns = has_else && then_res.returns && else_res.returns;
+    res->if_value = has_else && !res->returns && !(is_unit(&then_res) && is_unit(&else_res));
     res->has_value = false;
     return OK;
 }

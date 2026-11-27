@@ -78,6 +78,8 @@ int cg_push_unit(void);
 int cg_binary_op(token_type op, data_type left, data_type right);
 int cg_unary_minus(data_type type);
 int cg_not(void);
+int cg_logic_left(token_type op, int *id);
+int cg_logic_end(int id);
 int cg_int_to_double(void);
 
 /* ---------------------------------------------------------------------------
