@@ -10,6 +10,10 @@
 
 #define INITIAL_CAPACITY 32
 
+/**
+ * @brief
+ * Initializes an empty dynamic string with the initial capacity.
+ */
 bool ds_init(dynamic_string *ds) {
     ds->str = malloc(INITIAL_CAPACITY);
     if (!ds->str) return false;
@@ -19,6 +23,10 @@ bool ds_init(dynamic_string *ds) {
     return true;
 }
 
+/**
+ * @brief
+ * Frees the string buffer and resets the length and capacity.
+ */
 void ds_free(dynamic_string *ds) {
     if (ds->str) {
         free(ds->str);
@@ -28,6 +36,10 @@ void ds_free(dynamic_string *ds) {
     ds->capacity = 0;
 }
 
+/**
+ * @brief
+ * Appends one character to the string, doubling the capacity when needed.
+ */
 bool ds_append_char(dynamic_string *ds, char c) {
     if (ds->length + 1 >= ds->capacity) {
         size_t new_capacity = ds->capacity * 2;

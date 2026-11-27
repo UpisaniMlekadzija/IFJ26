@@ -17,10 +17,22 @@ typedef struct {
     size_t capacity;
 } dynamic_string;
 
+/**
+ * @brief
+ * Initializes an empty dynamic string, returns false on allocation failure.
+ */
 bool ds_init(dynamic_string *ds);
 
+/**
+ * @brief
+ * Frees the memory of the dynamic string.
+ */
 void ds_free(dynamic_string *ds);
 
+/**
+ * @brief
+ * Appends a character to the end of the string, returns false on allocation failure.
+ */
 bool ds_append_char(dynamic_string *ds, char c);
 
 #endif

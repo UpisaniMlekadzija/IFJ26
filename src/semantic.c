@@ -12,7 +12,7 @@
 
 #define BUILTIN_MAX_PARAMS 3
 
-// Vestavene funkce (kazda ma prave jeden seznam parametru)
+// Built-in functions (each has exactly one parameter list)
 static const struct
 {
     const char *name;
@@ -33,7 +33,10 @@ static const struct
     {"readBoolean", BOOL, 0, {UNKNOWN}},
 };
 
-// Vlozi jmeno funkce s indexem do funcs do stromu
+/**
+ * @brief
+ * Inserts the function name with its index into funcs into the tree
+ */
 static int index_insert(semantic_t *sem, const char *name, size_t index)
 {
     symbol sym = {.name = (char *)name, .Dtype = UNKNOWN, .IDtype = FUNCTION, .index = index};
@@ -41,7 +44,10 @@ static int index_insert(semantic_t *sem, const char *name, size_t index)
     return insert_symbol(sem->index, &sym) ? OK : INT_ERROR;
 }
 
-// Najde ve stromu index funkce do funcs, jinak vrati false
+/**
+ * @brief
+ * Finds the function's index into funcs in the tree, otherwise returns false
+ */
 static bool index_find(const semantic_t *sem, const char *name, size_t *index)
 {
     symbol *sym = search_symbol(sem->index, name);
@@ -53,7 +59,10 @@ static bool index_find(const semantic_t *sem, const char *name, size_t *index)
     return true;
 }
 
-// Uvolni polozku vektoru funkci
+/**
+ * @brief
+ * Frees an item of the function vector
+ */
 static void func_free(void *item)
 {
     func_info_t *func = item;
@@ -62,11 +71,19 @@ static void func_free(void *item)
     vector_free(&func->list_sizes);
 }
 
+/**
+ * @brief
+ * Returns the function with the given index.
+ */
 func_info_t *semantic_function_at(const semantic_t *sem, size_t index)
 {
     return VECTOR_AT_AS(&sem->funcs, index, func_info_t);
 }
 
+/**
+ * @brief
+ * Adds a new function with the given name and returns its index.
+ */
 int semantic_begin_function(semantic_t *sem, const char *name, size_t *index)
 {
     size_t len = strlen(name) + 1;
@@ -87,12 +104,20 @@ int semantic_begin_function(semantic_t *sem, const char *name, size_t *index)
     return index_insert(sem, name, *index);
 }
 
+/**
+ * @brief
+ * Starts a new empty parameter list of the function.
+ */
 int semantic_begin_param_list(semantic_t *sem, size_t func)
 {
     size_t zero = 0;
     return vector_push(&semantic_function_at(sem, func)->list_sizes, &zero) ? OK : INT_ERROR;
 }
 
+/**
+ * @brief
+ * Adds a parameter to the last parameter list of the function.
+ */
 int semantic_add_param(semantic_t *sem, size_t func, data_type type)
 {
     func_info_t *f = semantic_function_at(sem, func);
@@ -105,6 +130,10 @@ int semantic_add_param(semantic_t *sem, size_t func, data_type type)
     return vector_push(&f->params, &type) ? OK : INT_ERROR;
 }
 
+/**
+ * @brief
+ * Sets the return type of the function and whether it is declared in the header.
+ */
 void semantic_set_return_type(semantic_t *sem, size_t func, data_type type, bool explicit_ret)
 {
     func_info_t *f = semantic_function_at(sem, func);
@@ -112,12 +141,20 @@ void semantic_set_return_type(semantic_t *sem, size_t func, data_type type, bool
     f->explicit_ret = explicit_ret;
 }
 
+/**
+ * @brief
+ * Sets the position of the function definition in the token buffer.
+ */
 void semantic_set_body(semantic_t *sem, size_t func, size_t body_pos)
 {
     func_info_t *f = semantic_function_at(sem, func);
     f->body_pos = body_pos;
 }
 
+/**
+ * @brief
+ * Initializes the context and registers the built-in functions.
+ */
 int semantic_init(semantic_t *sem)
 {
     sem->index = init_symtable();
@@ -150,6 +187,10 @@ int semantic_init(semantic_t *sem)
     return OK;
 }
 
+/**
+ * @brief
+ * Frees the context including all functions.
+ */
 void semantic_free(semantic_t *sem)
 {
     vector_free_with(&sem->funcs, func_free);
@@ -157,6 +198,10 @@ void semantic_free(semantic_t *sem)
     sem->index = NULL;
 }
 
+/**
+ * @brief
+ * Finds a function by name, otherwise returns NULL.
+ */
 func_info_t *semantic_find_function(const semantic_t *sem, const char *name)
 {
     size_t index;

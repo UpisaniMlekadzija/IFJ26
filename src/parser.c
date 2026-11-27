@@ -4,74 +4,11 @@
  * @brief Syntax analysis (recursive descent)
  * @author Michal Suchanek
  *
- *
- * Gramatika (zaklad + FUNEXP, PARAMLISTS, VALMEM):
- *
- *    1  <program>         -> <prolog> <func_list> EOF
- *    2  <prolog>          -> IMPORT IDENTIFIER DOT MULTIPLY EOL
- *    3  <func_list>       -> <function> <func_list>
- *    4  <func_list>       -> eps
- *    5  <function>        -> <main_annot> DEF IDENTIFIER <param_lists> <opt_type> ASSIGN <func_body>
- *    6  <main_annot>      -> AT_MAIN <opt_eol>
- *    7  <main_annot>      -> eps
- *    8  <opt_eol>         -> EOL
- *    9  <opt_eol>         -> eps
- *   10  <param_lists>     -> LPAREN <params> RPAREN <param_lists>     [PARAMLISTS]
- *   11  <param_lists>     -> eps                                      [PARAMLISTS]
- *   12  <params>          -> <param> <params_n>
- *   13  <params>          -> eps
- *   14  <params_n>        -> COMMA <params_tail>
- *   15  <params_n>        -> eps
- *   16  <params_tail>     -> <param> <params_n>
- *   17  <params_tail>     -> eps                    {RPAREN.eol_before}
- *   18  <param>           -> IDENTIFIER COLON <type>
- *   19  <type>            -> INT_TYPE
- *   20  <type>            -> DOUBLE_TYPE
- *   21  <type>            -> STRING_TYPE
- *   22  <type>            -> UNIT_TYPE
- *   23  <opt_type>        -> COLON <type>
- *   24  <opt_type>        -> eps
- *   25  <func_body>       -> EOL <block>
- *   26  <func_body>       -> <expr> EOL
- *   27  <block>           -> INDENT <stmt_line> <block_n> DEDENT
- *   28  <block_n>         -> <stmt_line> <block_n>
- *   29  <block_n>         -> eps
- *   30  <stmt_line>       -> <if>
- *   31  <stmt_line>       -> <while>
- *   32  <stmt_line>       -> <stmt> <stmt_n> EOL
- *   33  <stmt_n>          -> SEMICOLON <stmt_after_semi>
- *   34  <stmt_n>          -> eps
- *   35  <stmt_after_semi> -> <stmt> <stmt_n>
- *   36  <stmt_after_semi> -> eps
- *   37  <stmt>            -> VAL IDENTIFIER <opt_type> ASSIGN <expr>
- *   38  <stmt>            -> VAR IDENTIFIER <opt_type> ASSIGN <expr>
- *   39  <stmt>            -> RETURN <ret_val>
- *   40  <stmt>            -> IDENTIFIER <stmt_id>
- *   41  <stmt>            -> <expr_nid>
- *   42  <stmt_id>         -> ASSIGN <expr>
- *   43  <stmt_id>         -> <expr_rest>
- *   44  <ret_val>         -> <expr>
- *   45  <ret_val>         -> eps
- *   46  <if>              -> IF <expr> THEN EOL <block> ELSE EOL <block>
- *   47  <while>           -> WHILE <expr> DO EOL <block>
- *   48  <call>            -> IDENTIFIER <arg_lists>
- *   49  <arg_lists>       -> LPAREN <args> RPAREN <arg_lists_n>
- *   50  <arg_lists_n>     -> <arg_lists>                              [PARAMLISTS]
- *   51  <arg_lists_n>     -> eps
- *   52  <args>            -> <expr> <args_n>                          [FUNEXP]
- *   53  <args>            -> eps
- *   54  <args_n>          -> COMMA <args_tail>
- *   55  <args_n>          -> eps
- *   56  <args_tail>       -> <expr> <args_n>                          [FUNEXP]
- *   57  <args_tail>       -> eps                    {RPAREN.eol_before}
- *
- * <expr>, <expr_nid> a <expr_rest> jsou zpracovane PSA (psa.c).
- *
- * Prubeh: scanner cte stdin jen jednou, proto se nejdriv nacte cely proud
- * tokenu do vektoru. 1. pruchod
- * provede kompletni syntaktickou analyzu a zaregistruje signatury vsech
- * funkci. Semanticke chyby z 1. pruchodu se odlozi, aby mela syntakticka
- * chyba prednost. 2. pruchod projde tytez tokeny se semantickymi akcemi.
+ * Flow: the scanner reads stdin only once, so the whole token stream is
+ * loaded into a vector first. The 1st pass performs a complete syntax
+ * analysis and registers the signatures of all functions. Semantic errors
+ * from the 1st pass are deferred so that a syntax error takes precedence.
+ * The 2nd pass goes through the same tokens with semantic actions.
  */
 
 #include "parser.h"
@@ -81,7 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-// Provede volani a pri chybe vrati jeji kod
+// Performs the call and returns its code on error
 #define TRY(call)          \
     do                     \
     {                      \
@@ -90,6 +27,7 @@
             return res_;   \
     } while (0)
 
+// Performs a code generator call only in the semantic pass outside of return type inference
 #define GEN(call)                                    \
     do                                               \
     {                                                \
@@ -97,12 +35,19 @@
             TRY(call);                               \
     } while (0)
 
+/**
+ * @brief
+ * Returns the buffered token at the given index.
+ */
 static const ptoken *ptoken_at(const parser_t *p, size_t index)
 {
     return VECTOR_AT_AS(&p->tokens, index, ptoken);
 }
 
-// Vlozi token ze scanneru do bufferu (buffer prevezme jeho retezec)
+/**
+ * @brief
+ * Pushes a token from the scanner into the buffer (the buffer takes ownership of its string)
+ */
 static int push_token(parser_t *p, const token *tok, bool eol_before)
 {
     ptoken pt = {
@@ -117,7 +62,10 @@ static int push_token(parser_t *p, const token *tok, bool eol_before)
     return OK;
 }
 
-// Vlozi do bufferu vygenerovany token (TOKEN_INDENT / TOKEN_DEDENT)
+/**
+ * @brief
+ * Pushes a generated token (TOKEN_INDENT / TOKEN_DEDENT) into the buffer
+ */
 static int push_virtual(parser_t *p, token_type type)
 {
     token tok = {
@@ -128,9 +76,12 @@ static int push_virtual(parser_t *p, token_type type)
     return push_token(p, &tok, false);
 }
 
-// Porovna odsazeni prvniho tokenu radku se zasobnikem odsazeni (int)
-// a vygeneruje INDENT, nebo jeden ci vice DEDENT. Pokles na uroven, ktera
-// na zasobniku neni, je chyba.
+/**
+ * @brief
+ * Compares the indentation of the first token on a line with the indentation stack (int)
+ * and generates INDENT, or one or more DEDENTs. A decrease to a level that
+ * is not on the stack is an error.
+ */
 static int emit_indentation(parser_t *p, vector_t *indent_stack, int indent)
 {
     int top = *VECTOR_TOP_AS(indent_stack, int);
@@ -154,9 +105,12 @@ static int emit_indentation(parser_t *p, vector_t *indent_stack, int indent)
     return indent == top ? OK : SYN_ERROR;
 }
 
-// Nacte cely vstup do bufferu. Uvnitr zavorek nevklada EOL (dalsimu tokenu
-// nastavi eol_before) ani INDENT / DEDENT a kontroluje odsazeni
-// pokracovacich radku. Pred EOF uzavre vsechny otevrene urovne (DEDENT).
+/**
+ * @brief
+ * Loads the whole input into the buffer. Inside parentheses it inserts no EOL (it sets
+ * eol_before of the next token) nor INDENT / DEDENT and checks the indentation
+ * of continuation lines. Before EOF it closes all open levels (DEDENT).
+ */
 static int read_tokens(parser_t *p)
 {
 
@@ -247,6 +201,10 @@ static int read_tokens(parser_t *p)
     return res;
 }
 
+/**
+ * @brief
+ * Frees all buffered tokens and the buffer itself.
+ */
 static void tokens_free(parser_t *p)
 {
     for (size_t i = 0; i < vector_size(&p->tokens); i++)
@@ -256,11 +214,19 @@ static void tokens_free(parser_t *p)
     vector_free(&p->tokens);
 }
 
+/**
+ * @brief
+ * Returns true if the semantic pass is in progress.
+ */
 bool parser_semantic(const parser_t *p)
 {
     return p->pass == PASS_SEMANTIC;
 }
 
+/**
+ * @brief
+ * Moves to the next token, stays on the last one at the end of the buffer.
+ */
 int parser_advance(parser_t *p)
 {
     if (p->pos + 1 < vector_size(&p->tokens))
@@ -271,6 +237,10 @@ int parser_advance(parser_t *p)
     return OK;
 }
 
+/**
+ * @brief
+ * Returns the next token without advancing.
+ */
 const ptoken *parser_peek(const parser_t *p)
 {
     if (p->pos + 1 < vector_size(&p->tokens))
@@ -280,7 +250,10 @@ const ptoken *parser_peek(const parser_t *p)
     return ptoken_at(p, p->pos);
 }
 
-// Overi typ aktualniho tokenu a posune se za nej
+/**
+ * @brief
+ * Checks the type of the current token and moves past it
+ */
 static int expect(parser_t *p, token_type type)
 {
     if (p->cur->tok.type != type)
@@ -290,6 +263,10 @@ static int expect(parser_t *p, token_type type)
     return parser_advance(p);
 }
 
+/**
+ * @brief
+ * Stores the name of the current identifier and moves past it.
+ */
 static int take_identifier(parser_t *p, const char **name)
 {
     if (p->cur->tok.type != TOKEN_IDENTIFIER)
@@ -300,7 +277,10 @@ static int take_identifier(parser_t *p, const char **name)
     return parser_advance(p);
 }
 
-// Zapamatuje si prvni semantickou chybu z 1. pruchodu
+/**
+ * @brief
+ * Remembers the first semantic error from the 1st pass
+ */
 static void defer_error(parser_t *p, int err)
 {
     if (p->deferred == OK)
@@ -309,6 +289,10 @@ static void defer_error(parser_t *p, int err)
     }
 }
 
+/**
+ * @brief
+ * Pushes a new empty scope in the semantic pass.
+ */
 static int scope_push(parser_t *p)
 {
     if (!parser_semantic(p))
@@ -328,11 +312,19 @@ static int scope_push(parser_t *p)
     return OK;
 }
 
+/**
+ * @brief
+ * Frees one scope of the scope stack.
+ */
 static void scope_free(void *item)
 {
     kill_symtable((struct symtbl **)item);
 }
 
+/**
+ * @brief
+ * Pops and frees the innermost scope in the semantic pass.
+ */
 static void scope_pop(parser_t *p)
 {
     struct symtbl *scope;
@@ -342,7 +334,10 @@ static void scope_pop(parser_t *p)
     }
 }
 
-// Deklaruje promennou v aktualnim rozsahu; v nadrazenem ji smi prekryt
+/**
+ * @brief
+ * Declares a variable in the current scope; it may shadow one in an enclosing scope
+ */
 static int declare_var(parser_t *p, const char *name, data_type type, id_type kind)
 {
     if (!parser_semantic(p))
@@ -358,6 +353,10 @@ static int declare_var(parser_t *p, const char *name, data_type type, id_type ki
     return insert_symbol(scope, &sym) ? OK : INT_ERROR;
 }
 
+/**
+ * @brief
+ * Finds a variable starting from the innermost scope, otherwise returns NULL.
+ */
 symbol *parser_find_var(parser_t *p, const char *name)
 {
     for (size_t i = vector_size(&p->scopes); i > 0; i--)
@@ -371,13 +370,19 @@ symbol *parser_find_var(parser_t *p, const char *name)
     return NULL;
 }
 
-// konverze
+/**
+ * @brief
+ * Returns true if a value of type value can be assigned to type target (incl. Int -> Double)
+ */
 static bool type_assignable(data_type target, data_type value)
 {
     return target == value || (target == DOUBLE && value == INT);
 }
 
-// 1. pruchod: zaregistruje funkci; chyby redefinice se odkladaji
+/**
+ * @brief
+ * 1st pass: registers the function; redefinition errors are deferred
+ */
 static int register_function(parser_t *p, const char *name)
 {
     p->reg_func = VECTOR_NPOS;
@@ -393,6 +398,10 @@ static int register_function(parser_t *p, const char *name)
     return semantic_begin_function(&p->sem, name, &p->reg_func);
 }
 
+/**
+ * @brief
+ * 1st pass: starts a new parameter list of the registered function.
+ */
 static int register_param_list(parser_t *p)
 {
     if (p->pass == PASS_SIGNATURES && p->reg_func != VECTOR_NPOS)
@@ -402,6 +411,10 @@ static int register_param_list(parser_t *p)
     return OK;
 }
 
+/**
+ * @brief
+ * Registers a parameter in the signature (1st pass) and declares it as a variable (2nd pass).
+ */
 static int register_param(parser_t *p, const char *name, data_type type)
 {
     if (p->pass == PASS_SIGNATURES && p->reg_func != VECTOR_NPOS)
@@ -411,7 +424,10 @@ static int register_param(parser_t *p, const char *name, data_type type)
     return declare_var(p, name, type, VAL);
 }
 
-// 1. pruchod: navratovy typ a kontroly vstupni funkce
+/**
+ * @brief
+ * 1st pass: return type and checks of the entry function
+ */
 static void finish_signature(parser_t *p, bool is_main, size_t param_count, bool has_type, data_type ret_type)
 {
     if (p->pass != PASS_SIGNATURES)
@@ -432,7 +448,6 @@ static void finish_signature(parser_t *p, bool is_main, size_t param_count, bool
         {
             defer_error(p, SEM_ERROR_ARGS);
         }
-        // TODO (semantika): bez uvedeneho typu overit odvozeny typ Unit
         if (has_type && ret_type != UNIT)
         {
             defer_error(p, SEM_ERROR_TYPE);
@@ -440,7 +455,10 @@ static void finish_signature(parser_t *p, bool is_main, size_t param_count, bool
     }
 }
 
-// val / var: typ inicializace a deklarace promenne
+/**
+ * @brief
+ * val / var: type of the initialization and declaration of the variable
+ */
 static int sem_var_def(parser_t *p, const char *name, id_type kind, bool has_type, data_type type, data_type init_type)
 {
     if (parser_semantic(p) && has_type && !type_assignable(type, init_type))
@@ -450,7 +468,10 @@ static int sem_var_def(parser_t *p, const char *name, id_type kind, bool has_typ
     return declare_var(p, name, has_type ? type : init_type, kind);
 }
 
-// Prirazeni: cil
+/**
+ * @brief
+ * Assignment: target
+ */
 static int sem_assign_target(parser_t *p, const char *name, data_type *target)
 {
     *target = UNKNOWN;
@@ -471,7 +492,10 @@ static int sem_assign_target(parser_t *p, const char *name, data_type *target)
     return OK;
 }
 
-// Prirazeni: typ hodnoty
+/**
+ * @brief
+ * Assignment: type of the value
+ */
 static int sem_assign_value(parser_t *p, data_type target, data_type type)
 {
     if (parser_semantic(p) && !type_assignable(target, type))
@@ -481,7 +505,10 @@ static int sem_assign_value(parser_t *p, data_type target, data_type type)
     return OK;
 }
 
-// if / while musi byt relacni vyraz
+/**
+ * @brief
+ * The condition of if / while must be of type Boolean
+ */
 static int sem_condition(parser_t *p, data_type type)
 {
     if (parser_semantic(p) && type != BOOL)
@@ -491,7 +518,7 @@ static int sem_condition(parser_t *p, data_type type)
     return OK;
 }
 
-// Kontext kontroly argumentu jednoho volani
+// Context of the argument check of one call
 typedef struct
 {
     const func_info_t *fn;
@@ -500,7 +527,10 @@ typedef struct
     size_t count;
 } call_ctx_t;
 
-// Volani: funkce musi existovat
+/**
+ * @brief
+ * Call: the function must exist
+ */
 static int sem_call_begin(parser_t *p, const char *name, call_ctx_t *call)
 {
     memset(call, 0, sizeof(*call));
@@ -518,7 +548,10 @@ static int sem_call_begin(parser_t *p, const char *name, call_ctx_t *call)
     return OK;
 }
 
-// Volani: zacatek seznamu argumentu
+/**
+ * @brief
+ * Call: start of an argument list
+ */
 static int sem_call_list_begin(call_ctx_t *call)
 {
     call->count = 0;
@@ -529,7 +562,10 @@ static int sem_call_list_begin(call_ctx_t *call)
     return OK;
 }
 
-// Volani: jeden argument proti parametru na stejne pozici
+/**
+ * @brief
+ * Call: one argument against the parameter at the same position
+ */
 static int sem_call_argument(call_ctx_t *call, data_type type)
 {
     if (call->fn != NULL)
@@ -549,7 +585,10 @@ static int sem_call_argument(call_ctx_t *call, data_type type)
     return OK;
 }
 
-// Volani: konec seznamu argumentu
+/**
+ * @brief
+ * Call: end of an argument list
+ */
 static int sem_call_list_end(call_ctx_t *call)
 {
     if (call->fn != NULL)
@@ -565,22 +604,33 @@ static int sem_call_list_end(call_ctx_t *call)
     return OK;
 }
 
-// Volani: konec
+/**
+ * @brief
+ * Call: end
+ */
 static int sem_call_end(const call_ctx_t *call, data_type *type)
 {
     if (call->fn != NULL && call->list != vector_size(&call->fn->list_sizes))
     {
-        return SEM_ERROR_ARGS; // chybi seznam argumentu
+        return SEM_ERROR_ARGS; // an argument list is missing
     }
     *type = call->fn != NULL ? call->fn->ret_type : UNKNOWN;
     return OK;
 }
 
+/**
+ * @brief
+ * Returns true if the block result is a plain Unit value.
+ */
 static bool is_unit(const block_result_t *r)
 {
     return !r->returns && !r->if_value && r->type == UNIT;
 }
 
+/**
+ * @brief
+ * Checks the result of the function body against the return type, or infers the return type.
+ */
 static int sem_function_end(parser_t *p, const block_result_t *res, bool is_main)
 {
     if (!parser_semantic(p))
@@ -592,7 +642,7 @@ static int sem_function_end(parser_t *p, const block_result_t *res, bool is_main
     {
         if (fn->ret_type == UNIT || res->returns)
         {
-            return OK; // Unit: hodnota se zahodi; jinak vsechny cesty vraceji
+            return OK; // Unit: the value is discarded; otherwise all paths return
         }
         if (res->if_value || !type_assignable(fn->ret_type, res->type))
         {
@@ -600,7 +650,7 @@ static int sem_function_end(parser_t *p, const block_result_t *res, bool is_main
         }
         return OK;
     }
-    // Bez uvedeneho typu: odvodit z tela (return tu byt nemuze, hlida ho parse_ret_val)
+    // Without a declared type: infer from the body (return cannot be here, parse_ret_val guards it)
     if (res->if_value)
     {
         return SEM_ERROR_TYPE;
@@ -613,7 +663,11 @@ static int sem_function_end(parser_t *p, const block_result_t *res, bool is_main
     return OK;
 }
 
-// 19-22  <type> -> INT_TYPE | DOUBLE_TYPE | STRING_TYPE | UNIT_TYPE
+/**
+ * @brief
+ * Parses a type name.
+ * 19-22  <type> -> INT_TYPE | DOUBLE_TYPE | STRING_TYPE | UNIT_TYPE | BOOLEAN
+ */
 static int parse_type(parser_t *p, data_type *type)
 {
     switch (p->cur->tok.type)
@@ -639,8 +693,12 @@ static int parse_type(parser_t *p, data_type *type)
     return parser_advance(p);
 }
 
-// 23  <opt_type> -> COLON <type>
-// 24  <opt_type> -> eps
+/**
+ * @brief
+ * Parses an optional type annotation.
+ * 23  <opt_type> -> COLON <type>
+ * 24  <opt_type> -> eps
+ */
 static int parse_opt_type(parser_t *p, bool *has_type, data_type *type)
 {
     *has_type = p->cur->tok.type == TOKEN_COLON;
@@ -653,7 +711,11 @@ static int parse_opt_type(parser_t *p, bool *has_type, data_type *type)
     return parse_type(p, type);
 }
 
-// 2  <prolog> -> IMPORT IDENTIFIER DOT MULTIPLY EOL
+/**
+ * @brief
+ * Parses the program prolog import ifj26.*.
+ * 2  <prolog> -> IMPORT IDENTIFIER DOT MULTIPLY EOL
+ */
 static int parse_prolog(parser_t *p)
 {
     TRY(expect(p, TOKEN_IMPORT));
@@ -667,8 +729,12 @@ static int parse_prolog(parser_t *p)
     return expect(p, TOKEN_EOL);
 }
 
-// 8  <opt_eol> -> EOL
-// 9  <opt_eol> -> eps
+/**
+ * @brief
+ * Parses an optional EOL after the @main annotation.
+ * 8  <opt_eol> -> EOL
+ * 9  <opt_eol> -> eps
+ */
 static int parse_opt_eol(parser_t *p)
 {
     switch (p->cur->tok.type)
@@ -678,12 +744,16 @@ static int parse_opt_eol(parser_t *p)
     case TOKEN_DEF: // 9
         return OK;
     default:
-        return SYN_ERROR; // napr. INDENT = def za @main odsazeny
+        return SYN_ERROR; // e.g. INDENT = def after @main is indented
     }
 }
 
-// 6  <main_annot> -> AT_MAIN <opt_eol>
-// 7  <main_annot> -> eps
+/**
+ * @brief
+ * Parses the optional @main annotation.
+ * 6  <main_annot> -> AT_MAIN <opt_eol>
+ * 7  <main_annot> -> eps
+ */
 static int parse_main_annot(parser_t *p, bool *is_main)
 {
     switch (p->cur->tok.type)
@@ -700,7 +770,11 @@ static int parse_main_annot(parser_t *p, bool *is_main)
     }
 }
 
-// 18  <param> -> IDENTIFIER COLON <type>
+/**
+ * @brief
+ * Parses one parameter and registers it.
+ * 18  <param> -> IDENTIFIER COLON <type>
+ */
 static int parse_param(parser_t *p, size_t *param_count)
 {
     const char *name;
@@ -716,8 +790,12 @@ static int parse_param(parser_t *p, size_t *param_count)
 
 static int parse_params_n(parser_t *p, size_t *param_count);
 
-// 16  <params_tail> -> <param> <params_n>
-// 17  <params_tail> -> eps                 {RPAREN.eol_before}
+/**
+ * @brief
+ * Parses a parameter after a comma, or a trailing comma.
+ * 16  <params_tail> -> <param> <params_n>
+ * 17  <params_tail> -> eps                 {RPAREN.eol_before}
+ */
 static int parse_params_tail(parser_t *p, size_t *param_count)
 {
     switch (p->cur->tok.type)
@@ -725,15 +803,19 @@ static int parse_params_tail(parser_t *p, size_t *param_count)
     case TOKEN_IDENTIFIER: // 16
         TRY(parse_param(p, param_count));
         return parse_params_n(p, param_count);
-    case TOKEN_RPAREN: // 17: koncova carka jen pred koncem radku
+    case TOKEN_RPAREN: // 17: trailing comma only before the end of a line
         return p->cur->eol_before ? OK : SYN_ERROR;
     default:
         return SYN_ERROR;
     }
 }
 
-// 14  <params_n> -> COMMA <params_tail>
-// 15  <params_n> -> eps
+/**
+ * @brief
+ * Parses the continuation of a parameter list after a parameter.
+ * 14  <params_n> -> COMMA <params_tail>
+ * 15  <params_n> -> eps
+ */
 static int parse_params_n(parser_t *p, size_t *param_count)
 {
     switch (p->cur->tok.type)
@@ -748,8 +830,12 @@ static int parse_params_n(parser_t *p, size_t *param_count)
     }
 }
 
-// 12  <params> -> <param> <params_n>
-// 13  <params> -> eps
+/**
+ * @brief
+ * Parses the parameters of one parameter list.
+ * 12  <params> -> <param> <params_n>
+ * 13  <params> -> eps
+ */
 static int parse_params(parser_t *p, size_t *param_count)
 {
     switch (p->cur->tok.type)
@@ -764,9 +850,13 @@ static int parse_params(parser_t *p, size_t *param_count)
     }
 }
 
-// 10  <param_lists> -> LPAREN <params> RPAREN <param_lists>
-// 11  <param_lists> -> eps
-// (bez PARAMLISTS prave jeden seznam). Semantika: register_param_list
+/**
+ * @brief
+ * Parses the parameter lists of a function definition.
+ * 10  <param_lists> -> LPAREN <params> RPAREN <param_lists>
+ * 11  <param_lists> -> eps
+ * (without PARAMLISTS exactly one list). Semantics: register_param_list
+ */
 static int parse_param_lists(parser_t *p, size_t *param_count)
 {
     switch (p->cur->tok.type)
@@ -778,7 +868,7 @@ static int parse_param_lists(parser_t *p, size_t *param_count)
         TRY(expect(p, TOKEN_RPAREN));
         if (!EXT_PARAMLISTS)
         {
-            return OK; // zaklad: prave jeden seznam
+            return OK; // base: exactly one list
         }
         return parse_param_lists(p, param_count);
     case TOKEN_COLON: // 11
@@ -791,8 +881,12 @@ static int parse_param_lists(parser_t *p, size_t *param_count)
 
 static int parse_block(parser_t *p, block_result_t *res);
 
-// 25  <func_body> -> EOL <block>
-// 26  <func_body> -> <expr> EOL
+/**
+ * @brief
+ * Parses the body of a function: a block or a single expression.
+ * 25  <func_body> -> EOL <block>
+ * 26  <func_body> -> <expr> EOL
+ */
 static int parse_func_body(parser_t *p, block_result_t *res)
 {
     if (p->cur->tok.type == TOKEN_EOL) // 25
@@ -801,12 +895,16 @@ static int parse_func_body(parser_t *p, block_result_t *res)
         return parse_block(p, res);
     }
     // 26
-    *res = (block_result_t){.type = UNKNOWN, .has_value = true}; // CODEGEN: hodnota = vysledek funkce
+    *res = (block_result_t){.type = UNKNOWN, .has_value = true}; // CODEGEN: value = result of the function
     TRY(parse_expression(p, &res->type));
     return expect(p, TOKEN_EOL);
 }
 
-// 5  <function> -> <main_annot> DEF IDENTIFIER <param_lists> <opt_type> ASSIGN <func_body>
+/**
+ * @brief
+ * Parses a function definition.
+ * 5  <function> -> <main_annot> DEF IDENTIFIER <param_lists> <opt_type> ASSIGN <func_body>
+ */
 static int parse_function(parser_t *p)
 {
     bool is_main;
@@ -816,7 +914,7 @@ static int parse_function(parser_t *p)
     data_type ret_type;
     block_result_t res;
 
-    size_t start = p->pos; // zacatek definice (pro odvozeni navratoveho typu)
+    size_t start = p->pos; // start of the definition (for return type inference)
     TRY(parse_main_annot(p, &is_main));
     TRY(expect(p, TOKEN_DEF));
     TRY(take_identifier(p, &name));
@@ -826,9 +924,9 @@ static int parse_function(parser_t *p)
     {
         semantic_set_body(&p->sem, p->reg_func, start);
     }
-    // CODEGEN G3: returns_unit z tabulky funkci (signatura znama z 1. pruchodu)
+    // CODEGEN G3: returns_unit from the function table (signature known from the 1st pass)
     GEN(cg_function_start(name, is_main, p->cur_fn->explicit_ret && p->cur_fn->ret_type == UNIT));
-    TRY(scope_push(p)); // rozsah parametru (telo-blok ma vlastni vnoreny)
+    TRY(scope_push(p)); // scope of parameters (the body block has its own nested one)
     TRY(parse_param_lists(p, &param_count));
     TRY(parse_opt_type(p, &has_type, &ret_type));
     finish_signature(p, is_main, param_count, has_type, ret_type);
@@ -836,7 +934,7 @@ static int parse_function(parser_t *p)
     TRY(parse_func_body(p, &res));
     TRY(sem_function_end(p, &res, is_main));
 
-    // CODEGEN G5: vysledek tela na zasobnik (telo nekoncici vyrazem ma vysledek ())
+    // CODEGEN G5: result of the body onto the stack (a body not ending with an expression has the result ())
     if (!res.has_value)
     {
         GEN(cg_push_unit());
@@ -850,20 +948,23 @@ static int parse_function(parser_t *p)
     return OK;
 }
 
-// Odvodi navratovy typ funkce bez uvedeneho typu (2. pruchod, na pozadani):
-// projde jeji definici znovu a vrati se zpet. Rekurze bez typu je chyba 6.
+/**
+ * @brief
+ * Infers the return type of a function without a declared type (2nd pass, on demand):
+ * goes through its definition again and returns back. Recursion without a type is error 6.
+ */
 int parser_infer_return(parser_t *p, func_info_t *fn)
 {
     if (!parser_semantic(p) || fn->builtin || fn->explicit_ret || fn->ret_type != UNKNOWN)
     {
-        return OK; // typ je znamy
+        return OK; // the type is known
     }
     if (fn->inferring)
     {
-        return SEM_ERROR_TYPE; // rekurze bez uvedeneho navratoveho typu
+        return SEM_ERROR_TYPE; // recursion without a declared return type
     }
 
-    // Ulozit stav a prejit na definici funkce s prazdnymi rozsahy
+    // Save the state and move to the function definition with empty scopes
     size_t saved_pos = p->pos;
     func_info_t *saved_fn = p->cur_fn;
     vector_t saved_scopes = p->scopes;
@@ -877,7 +978,7 @@ int parser_infer_return(parser_t *p, func_info_t *fn)
 
     int res = parse_function(p);
 
-    // Obnovit stav (i pri chybe)
+    // Restore the state (even on error)
     vector_free_with(&p->scopes, scope_free);
     p->scopes = saved_scopes;
     p->pos = saved_pos;
@@ -889,8 +990,12 @@ int parser_infer_return(parser_t *p, func_info_t *fn)
     return res;
 }
 
-// 3  <func_list> -> <function> <func_list>
-// 4  <func_list> -> eps
+/**
+ * @brief
+ * Parses the list of function definitions.
+ * 3  <func_list> -> <function> <func_list>
+ * 4  <func_list> -> eps
+ */
 static int parse_func_list(parser_t *p)
 {
     switch (p->cur->tok.type)
@@ -902,12 +1007,16 @@ static int parse_func_list(parser_t *p)
     case TOKEN_EOF: // 4
         return OK;
     default:
-        return SYN_ERROR; // napr. INDENT = funkce odsazena na nejvyssi urovni
+        return SYN_ERROR; // e.g. INDENT = function indented at the top level
     }
 }
 
-// 1  <program> -> <prolog> <func_list> EOF
-// Semantika: v 1. pruchodu bez @main odlozit SEM_ERROR_UNDEF
+/**
+ * @brief
+ * Parses the whole program.
+ * 1  <program> -> <prolog> <func_list> EOF
+ * Semantics: in the 1st pass without @main defer SEM_ERROR_UNDEF
+ */
 static int parse_program_body(parser_t *p)
 {
     TRY(parse_prolog(p));
@@ -918,29 +1027,37 @@ static int parse_program_body(parser_t *p)
     }
     if (p->pass == PASS_SIGNATURES && p->main_count == 0)
     {
-        defer_error(p, SEM_ERROR_UNDEF); // chybi vstupni funkce
+        defer_error(p, SEM_ERROR_UNDEF); // the entry function is missing
     }
     return OK;
 }
 
 static int parse_stmt_line(parser_t *p, block_result_t *res);
-// 28  <block_n> -> <stmt_line> <block_n>
-// 29  <block_n> -> eps
+/**
+ * @brief
+ * Parses the remaining lines of a block.
+ * 28  <block_n> -> <stmt_line> <block_n>
+ * 29  <block_n> -> eps
+ */
 static int parse_block_n(parser_t *p, block_result_t *res)
 {
-    if (p->cur->tok.type == TOKEN_DEDENT) // 29: konec bloku
+    if (p->cur->tok.type == TOKEN_DEDENT) // 29: end of the block
     {
         return OK;
     }
-    // 28: neplatny zacatek prikazu odmitne parse_stmt_line (resp. PSA)
+    // 28: an invalid start of a statement is rejected by parse_stmt_line (or PSA)
     TRY(parse_stmt_line(p, res));
     return parse_block_n(p, res);
 }
 
-// 27  <block> -> INDENT <stmt_line> <block_n> DEDENT
+/**
+ * @brief
+ * Parses an indented block of statements in its own scope.
+ * 27  <block> -> INDENT <stmt_line> <block_n> DEDENT
+ */
 static int parse_block(parser_t *p, block_result_t *res)
 {
-    TRY(expect(p, TOKEN_INDENT)); // chybi-li, je blok prazdny -> chyba 2
+    TRY(expect(p, TOKEN_INDENT)); // if missing, the block is empty -> error 2
     TRY(scope_push(p));
     p->block_depth++;
     GEN(cg_block_start()); // CODEGEN
@@ -952,7 +1069,11 @@ static int parse_block(parser_t *p, block_result_t *res)
     scope_pop(p);
     return OK;
 }
-// 46  <if> -> IF <expr> THEN EOL <block> [ELSE (EOL <block> | <if>)]
+/**
+ * @brief
+ * Parses an if statement with an optional else branch.
+ * 46  <if> -> IF <expr> THEN EOL <block> [ELSE (EOL <block> | <if>)]
+ */
 static int parse_if(parser_t *p, block_result_t *res)
 {
     data_type type;
@@ -990,17 +1111,21 @@ static int parse_if(parser_t *p, block_result_t *res)
     res->has_value = false;
     return OK;
 }
-// 47  <while> -> WHILE <expr> DO EOL <block>
+/**
+ * @brief
+ * Parses a while loop.
+ * 47  <while> -> WHILE <expr> DO EOL <block>
+ */
 static int parse_while(parser_t *p, block_result_t *res)
 {
     data_type type;
     int id = 0;
     block_result_t body_res;
     TRY(expect(p, TOKEN_WHILE));
-    GEN(cg_while_start(&id)); // CODEGEN G14: pred podminkou (vyhodnoti se v kazde iteraci)
+    GEN(cg_while_start(&id)); // CODEGEN G14: before the condition (it is evaluated in every iteration)
     TRY(parse_expression(p, &type));
     TRY(sem_condition(p, type));
-    GEN(cg_while_body(id)); // CODEGEN G15: podminka je na zasobniku
+    GEN(cg_while_body(id)); // CODEGEN G15: the condition is on the stack
     TRY(expect(p, TOKEN_DO));
     TRY(expect(p, TOKEN_EOL));
     TRY(parse_block(p, &body_res));
@@ -1009,8 +1134,12 @@ static int parse_while(parser_t *p, block_result_t *res)
     return OK;
 }
 
-// 44  <ret_val> -> <expr>
-// 45  <ret_val> -> eps
+/**
+ * @brief
+ * Parses the optional value of a return statement and checks it against the return type.
+ * 44  <ret_val> -> <expr>
+ * 45  <ret_val> -> eps
+ */
 static int parse_ret_val(parser_t *p)
 {
     bool sem = parser_semantic(p);
@@ -1046,8 +1175,12 @@ static int parse_ret_val(parser_t *p)
     }
 }
 
-// 42  <stmt_id> -> ASSIGN <expr>
-// 43  <stmt_id> -> <expr_rest>
+/**
+ * @brief
+ * Parses a statement starting with an identifier: an assignment or an expression.
+ * 42  <stmt_id> -> ASSIGN <expr>
+ * 43  <stmt_id> -> <expr_rest>
+ */
 static int parse_stmt_id(parser_t *p, const ptoken *first, block_result_t *res)
 {
     data_type type;
@@ -1067,15 +1200,19 @@ static int parse_stmt_id(parser_t *p, const ptoken *first, block_result_t *res)
         return OK;
     }
     TRY(parse_expression_rest(p, first, &res->type));
-    res->has_value = true; // CODEGEN G8: zahodi se, pokud nejde o vysledek funkce
+    res->has_value = true; // CODEGEN G8: discarded unless it is the result of the function
     return OK;
 }
 
-// 37  <stmt> -> VAL IDENTIFIER <opt_type> ASSIGN <expr>
-// 38  <stmt> -> VAR IDENTIFIER <opt_type> ASSIGN <expr>
-// 39  <stmt> -> RETURN <ret_val>
-// 40  <stmt> -> IDENTIFIER <stmt_id>
-// 41  <stmt> -> <expr_nid>
+/**
+ * @brief
+ * Parses one statement.
+ * 37  <stmt> -> VAL IDENTIFIER <opt_type> ASSIGN <expr>
+ * 38  <stmt> -> VAR IDENTIFIER <opt_type> ASSIGN <expr>
+ * 39  <stmt> -> RETURN <ret_val>
+ * 40  <stmt> -> IDENTIFIER <stmt_id>
+ * 41  <stmt> -> <expr_nid>
+ */
 static int parse_stmt(parser_t *p, block_result_t *res)
 {
     *res = (block_result_t){.type = UNIT};
@@ -1114,18 +1251,22 @@ static int parse_stmt(parser_t *p, block_result_t *res)
     }
     default:
         TRY(parse_expression(p, &res->type));
-        res->has_value = true; // CODEGEN G8: zahodi se, pokud nejde o vysledek funkce
+        res->has_value = true; // CODEGEN G8: discarded unless it is the result of the function
         return OK;
     }
 }
 
 static int parse_stmt_n(parser_t *p, block_result_t *res);
 
-// 35  <stmt_after_semi> -> <stmt> <stmt_n>
-// 36  <stmt_after_semi> -> eps
+/**
+ * @brief
+ * Parses a statement after a semicolon, or a trailing semicolon.
+ * 35  <stmt_after_semi> -> <stmt> <stmt_n>
+ * 36  <stmt_after_semi> -> eps
+ */
 static int parse_stmt_after_semi(parser_t *p, block_result_t *res)
 {
-    if (p->cur->tok.type == TOKEN_EOL) // 36: koncovy strednik (res zustava z posledniho prikazu)
+    if (p->cur->tok.type == TOKEN_EOL) // 36: trailing semicolon (res stays from the last statement)
     {
         return OK;
     }
@@ -1133,14 +1274,18 @@ static int parse_stmt_after_semi(parser_t *p, block_result_t *res)
     return parse_stmt_n(p, res);
 }
 
-// 33  <stmt_n> -> SEMICOLON <stmt_after_semi>
-// 34  <stmt_n> -> eps
+/**
+ * @brief
+ * Parses the continuation of a line after a statement.
+ * 33  <stmt_n> -> SEMICOLON <stmt_after_semi>
+ * 34  <stmt_n> -> eps
+ */
 static int parse_stmt_n(parser_t *p, block_result_t *res)
 {
     switch (p->cur->tok.type)
     {
     case TOKEN_SEMICOLON: // 33
-        if (res->has_value) // CODEGEN G8: za strednikem nasleduje dalsi prikaz
+        if (res->has_value) // CODEGEN G8: another statement follows the semicolon
         {
             GEN(cg_discard());
             res->has_value = false;
@@ -1154,9 +1299,13 @@ static int parse_stmt_n(parser_t *p, block_result_t *res)
     }
 }
 
-// 30  <stmt_line> -> <if>
-// 31  <stmt_line> -> <while>
-// 32  <stmt_line> -> <stmt> <stmt_n> EOL
+/**
+ * @brief
+ * Parses one line of a block: an if, a while or statements ended by EOL.
+ * 30  <stmt_line> -> <if>
+ * 31  <stmt_line> -> <while>
+ * 32  <stmt_line> -> <stmt> <stmt_n> EOL
+ */
 static int parse_stmt_line(parser_t *p, block_result_t *res)
 {
     switch (p->cur->tok.type)
@@ -1169,8 +1318,8 @@ static int parse_stmt_line(parser_t *p, block_result_t *res)
         TRY(parse_stmt(p, res));
         TRY(parse_stmt_n(p, res));
         TRY(expect(p, TOKEN_EOL));
-        // CODEGEN G8: hodnota vyrazu zustane jen jako vysledek tela funkce
-        // (posledni prikaz bloku na urovni 1), jinak se zahodi
+        // CODEGEN G8: the value of the expression stays only as the result of the function body
+        // (last statement of the block at level 1), otherwise it is discarded
         bool function_result = p->cur->tok.type == TOKEN_DEDENT && p->block_depth == 1;
         if (res->has_value && !function_result)
         {
@@ -1183,7 +1332,10 @@ static int parse_stmt_line(parser_t *p, block_result_t *res)
 
 static int parse_args_n(parser_t *p, call_ctx_t *call);
 
-// CODEGEN G17: Int argument do Double parametru -> konverze (argument je na vrcholu)
+/**
+ * @brief
+ * CODEGEN G17: Int argument into a Double parameter -> conversion (the argument is on top)
+ */
 static int gen_arg_conversion(parser_t *p, const call_ctx_t *call, data_type type)
 {
     if (call->fn == NULL || type != INT)
@@ -1198,11 +1350,15 @@ static int gen_arg_conversion(parser_t *p, const call_ctx_t *call, data_type typ
     return OK;
 }
 
-// 56  <args_tail> -> <expr> <args_n>
-// 57  <args_tail> -> eps                 {RPAREN.eol_before}
+/**
+ * @brief
+ * Parses an argument after a comma, or a trailing comma.
+ * 56  <args_tail> -> <expr> <args_n>
+ * 57  <args_tail> -> eps                 {RPAREN.eol_before}
+ */
 static int parse_args_tail(parser_t *p, call_ctx_t *call)
 {
-    if (p->cur->tok.type == TOKEN_RPAREN) // 57: koncova carka jen pred koncem radku
+    if (p->cur->tok.type == TOKEN_RPAREN) // 57: trailing comma only before the end of a line
     {
         return p->cur->eol_before ? OK : SYN_ERROR;
     }
@@ -1213,8 +1369,12 @@ static int parse_args_tail(parser_t *p, call_ctx_t *call)
     return parse_args_n(p, call);
 }
 
-// 54  <args_n> -> COMMA <args_tail>
-// 55  <args_n> -> eps
+/**
+ * @brief
+ * Parses the continuation of an argument list after an argument.
+ * 54  <args_n> -> COMMA <args_tail>
+ * 55  <args_n> -> eps
+ */
 static int parse_args_n(parser_t *p, call_ctx_t *call)
 {
     switch (p->cur->tok.type)
@@ -1229,11 +1389,15 @@ static int parse_args_n(parser_t *p, call_ctx_t *call)
     }
 }
 
-// 52  <args> -> <expr> <args_n>
-// 53  <args> -> eps
+/**
+ * @brief
+ * Parses the arguments of one argument list.
+ * 52  <args> -> <expr> <args_n>
+ * 53  <args> -> eps
+ */
 static int parse_args(parser_t *p, call_ctx_t *call)
 {
-    if (p->cur->tok.type == TOKEN_RPAREN) // 53: prazdny seznam
+    if (p->cur->tok.type == TOKEN_RPAREN) // 53: empty list
     {
         return OK;
     }
@@ -1244,9 +1408,13 @@ static int parse_args(parser_t *p, call_ctx_t *call)
     return parse_args_n(p, call);
 }
 
-// 49  <arg_lists>   -> LPAREN <args> RPAREN <arg_lists_n>
-// 50  <arg_lists_n> -> <arg_lists>                  [PARAMLISTS]
-// 51  <arg_lists_n> -> eps
+/**
+ * @brief
+ * Parses one or more argument lists of a call.
+ * 49  <arg_lists>   -> LPAREN <args> RPAREN <arg_lists_n>
+ * 50  <arg_lists_n> -> <arg_lists>                  [PARAMLISTS]
+ * 51  <arg_lists_n> -> eps
+ */
 static int parse_arg_lists(parser_t *p, call_ctx_t *call)
 {
     TRY(sem_call_list_begin(call));
@@ -1254,25 +1422,32 @@ static int parse_arg_lists(parser_t *p, call_ctx_t *call)
     TRY(parse_args(p, call));
     TRY(expect(p, TOKEN_RPAREN));
     TRY(sem_call_list_end(call));
-    if (EXT_PARAMLISTS && p->cur->tok.type == TOKEN_LPAREN) // 50: dalsi seznam
+    if (EXT_PARAMLISTS && p->cur->tok.type == TOKEN_LPAREN) // 50: another list
     {
         return parse_arg_lists(p, call);
     }
     return OK;
 }
 
-// 48  <call> -> IDENTIFIER <arg_lists>
+/**
+ * @brief
+ * Parses a function call after its identifier and checks its arguments.
+ * 48  <call> -> IDENTIFIER <arg_lists>
+ */
 int parser_parse_call(parser_t *p, const char *name, data_type *type)
 {
     call_ctx_t call;
     TRY(sem_call_begin(p, name, &call));
     TRY(parse_arg_lists(p, &call));
     TRY(sem_call_end(&call, type));
-    GEN(cg_call(name)); // CODEGEN G18: argumenty jsou na zasobniku
+    GEN(cg_call(name)); // CODEGEN G18: the arguments are on the stack
     return OK;
 }
 
-// Projde cely proud tokenu od zacatku v danem pruchodu
+/**
+ * @brief
+ * Goes through the whole token stream from the start in the given pass
+ */
 static int run_pass(parser_t *p, parser_pass_t pass)
 {
     p->pass = pass;
@@ -1282,6 +1457,10 @@ static int run_pass(parser_t *p, parser_pass_t pass)
     return parse_program_body(p);
 }
 
+/**
+ * @brief
+ * Reads all tokens and runs both passes of the analysis, returns a code from error.h.
+ */
 int parse_program(void)
 {
     parser_t p;
@@ -1309,7 +1488,7 @@ int parse_program(void)
         res = run_pass(&p, PASS_SEMANTIC);
     }
 
-    // Pri chybe mohou na zasobniku zustat neuzavrene rozsahy
+    // On error, unclosed scopes may remain on the stack
     vector_free_with(&p.scopes, scope_free);
     tokens_free(&p);
     semantic_free(&p.sem);

@@ -1,4 +1,9 @@
-// Author:Sava Rakic(xrakic00)
+/**
+ * Project : IFJ26 language compiler
+ *
+ * @brief Error codes of the compiler
+ * @author Sava Rakic (xrakic00)
+ */
 
 #ifndef ERROR_H
 #define ERROR_H

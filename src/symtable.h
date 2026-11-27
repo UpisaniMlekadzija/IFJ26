@@ -30,7 +30,7 @@ typedef enum
     FUNCTION
 } id_type;
 
-// symbol stucture
+// symbol structure
 typedef struct Symbol
 {
     char *name;                     // symbol name
@@ -38,25 +38,40 @@ typedef struct Symbol
     id_type IDtype;                 // symbol identifier type
     size_t index;
     int number_of_parameters;       // for functions only, else 0
-    data_type *FCE_parameter_types; // array of types with a lenght of number_of_parameters
+    data_type *FCE_parameter_types; // array of types with a length of number_of_parameters
 } symbol;
 
 // symtable opaque structure
 struct symtbl;
 
-// initialization of symtable
+/**
+ * @brief
+ * initialization of symtable
+ */
 struct symtbl *init_symtable(void);
 
-// destruction of symtable
+/**
+ * @brief
+ * destruction of symtable
+ */
 void kill_symtable(struct symtbl **stbl);
 
-// insert symbol
+/**
+ * @brief
+ * insert symbol
+ */
 bool insert_symbol(struct symtbl *stbl, symbol *sym);
 
-// search for symbol using its name
+/**
+ * @brief
+ * search for symbol using its name
+ */
 symbol *search_symbol(struct symtbl *stbl, const char *name);
 
-// delete symbol using its name
+/**
+ * @brief
+ * delete symbol using its name
+ */
 bool delete_symbol(struct symtbl *stbl, const char *name);
 
 #endif

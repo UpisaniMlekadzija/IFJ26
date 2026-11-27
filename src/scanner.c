@@ -21,7 +21,10 @@ static bool line_empty = true;
 static bool dot_after_number = false;
 static bool line_must_end = false;
 
-/* Taken from previous version (IFJ25), modified: keywords of IFJ26 */
+/**
+ * @brief
+ * Taken from previous version (IFJ25), modified: keywords of IFJ26
+ */
 static const struct {
     const char *word;
     token_type tok_type;
@@ -46,6 +49,10 @@ static const struct {
     {NULL, TOKEN_IDENTIFIER}
 };
 
+/**
+ * @brief
+ * Reads the indentation at the start of a line and remembers whether it contains a tab.
+ */
 static void read_line_indent(void) {
     int c = getchar();
     indent = 0;
@@ -61,12 +68,20 @@ static void read_line_indent(void) {
     ungetc(c, stdin);
 }
 
-/* Taken from previous version (IFJ25), modified: no parameter */
+/**
+ * @brief
+ * Initializes the scanner by reading the indentation of the first line.
+ * Taken from previous version (IFJ25), modified: no parameter
+ */
 void init_scanner(void) {
     read_line_indent();
 }
 
-/* Taken from previous version (IFJ25) without changes */
+/**
+ * @brief
+ * Returns the keyword token type of the string, otherwise TOKEN_IDENTIFIER.
+ * Taken from previous version (IFJ25) without changes
+ */
 static token_type is_keyword(const char *str) {
     for (int i = 0; keywords[i].word != NULL; i++) {
         if (strcmp(str, keywords[i].word) == 0) {
@@ -76,7 +91,11 @@ static token_type is_keyword(const char *str) {
     return TOKEN_IDENTIFIER;
 }
 
-/* Taken from previous version (IFJ25), modified: fixed nesting of comments, reports newline */
+/**
+ * @brief
+ * Skips a nested block comment and reports whether it contained a newline.
+ * Taken from previous version (IFJ25), modified: fixed nesting of comments, reports newline
+ */
 static int skip_block_comment(bool *has_newline) {
     int nesting_level = 1;
     int c = getchar();
@@ -106,7 +125,11 @@ static int skip_block_comment(bool *has_newline) {
     return OK;
 }
 
-/* Taken from previous version (IFJ25), modified:fixed skipping of characters, closing quotes etc. */
+/**
+ * @brief
+ * Reads a multiline string literal terminated by three quotes.
+ * Taken from previous version (IFJ25), modified:fixed skipping of characters, closing quotes etc.
+ */
 static int read_multiline_string(token *tok){
     dynamic_string ds;
     if (!ds_init(&ds))
@@ -148,7 +171,11 @@ static int read_multiline_string(token *tok){
     }
 }
 
-/* Taken from previous version (IFJ25), modified: escape sequences of IFJ26, no length limit */
+/**
+ * @brief
+ * Reads a string literal with escape sequences, or passes a multiline string on.
+ * Taken from previous version (IFJ25), modified: escape sequences of IFJ26, no length limit
+ */
 static int read_string(token *tok) {
     int c = getchar();
     if (c == '"') {
@@ -200,7 +227,11 @@ static int read_string(token *tok) {
     return OK;
 }
 
-/* Taken from previous version (IFJ25), modified: no joining of "Ifj . name", no global identifiers, no length limit */
+/**
+ * @brief
+ * Reads an identifier or a keyword.
+ * Taken from previous version (IFJ25), modified: no joining of "Ifj . name", no global identifiers, no length limit
+ */
 static int read_identifier(token *tok, int c) {
     dynamic_string ds;
     if (!ds_init(&ds))
@@ -228,6 +259,10 @@ static int read_identifier(token *tok, int c) {
     return OK;
 }
 
+/**
+ * @brief
+ * Reads a sequence of digits that may be separated by underscores.
+ */
 static int read_digits(dynamic_string *ds, int *c) {
     if (!isdigit(*c))
         return LEX_ERROR;
@@ -244,7 +279,11 @@ static int read_digits(dynamic_string *ds, int *c) {
     return OK;
 }
 
-/* Taken from previous version (IFJ25), modified: no hexadecimal literals, no length limit */
+/**
+ * @brief
+ * Reads an integer or floating point literal.
+ * Taken from previous version (IFJ25), modified: no hexadecimal literals, no length limit
+ */
 static int read_number(token *tok, int c) {
     dynamic_string ds;
     if (!ds_init(&ds))
@@ -305,6 +344,10 @@ static int read_number(token *tok, int c) {
     return OK;
 }
 
+/**
+ * @brief
+ * Reads the @main annotation after the '@' character.
+ */
 static int read_annotation(token *tok) {
     const char *main_word = "main";
     for (int i = 0; main_word[i] != '\0'; i++) {
@@ -319,7 +362,11 @@ static int read_annotation(token *tok) {
     return OK;
 }
 
-/* Taken from previous version (IFJ25), modified: operators of IFJ26 */
+/**
+ * @brief
+ * Reads an operator or a punctuation character.
+ * Taken from previous version (IFJ25), modified: operators of IFJ26
+ */
 static int read_operator(token *tok, int c) {
     int next;
     switch (c) {
@@ -411,7 +458,11 @@ static int read_operator(token *tok, int c) {
     return OK;
 }
 
-/* Taken from previous version (IFJ25), modified: EOL after non-empty lines, indentation, tab check */
+/**
+ * @brief
+ * Reads the next token from stdin, returns a code from error.h.
+ * Taken from previous version (IFJ25), modified: EOL after non-empty lines, indentation, tab check
+ */
 int get_next_token(token *tok) {
     tok->value.str_val = NULL;
     tok->indent = -1;
@@ -507,7 +558,11 @@ int get_next_token(token *tok) {
     return read_operator(tok, c);
 }
 
-/* Taken from previous version (IFJ25), modified: value is a union */
+/**
+ * @brief
+ * Frees the string value of the token, if it has one.
+ * Taken from previous version (IFJ25), modified: value is a union
+ */
 void token_free(token *tok) {
     if (tok->type == TOKEN_IDENTIFIER || tok->type == TOKEN_STRING_LITERAL) {
         free(tok->value.str_val);
@@ -564,6 +619,10 @@ static const char *token_names[] = {
     "TOKEN_DEDENT"
 };
 
+/**
+ * @brief
+ * Prints the token with its indentation and value to stderr (debugging).
+ */
 void print_token(const token *tok) {
     if (tok->indent >= 0)
         fprintf(stderr, "[%d] ", tok->indent);

@@ -14,17 +14,17 @@
 #include <stdlib.h>
 #include <string.h>
 
-static dynamic_string code;      // hotove funkce
-static dynamic_string body;      // telo prave generovane funkce
-static char *main_name = NULL;   // funkce s anotaci @main
-static char *func_name = NULL;   // prave generovana funkce
+static dynamic_string code;      // finished functions
+static dynamic_string body;      // body of the function being generated
+static char *main_name = NULL;   // function with the @main annotation
+static char *func_name = NULL;   // function being generated
 static bool func_returns_unit = false;
 static bool in_function = false;
 static bool initialized = false;
-static int label_counter = 0;    // unikatni navesti if/while
+static int label_counter = 0;    // unique labels of if/while
 
-static vector_t locals;          // char *: promenne funkce (DEFVAR v prologu)
-static vector_t params;          // char *: parametry v poradi (ukazuji do locals)
+static vector_t locals;          // char *: variables of the function (DEFVAR in the prologue)
+static vector_t params;          // char *: parameters in order (point into locals)
 
 // Visible variable: name in source -> unique name in IFJcode26 (shadowing)
 typedef struct {
@@ -37,7 +37,7 @@ static vector_t scope_marks;     // size_t: size of bindings at start of block
 static int var_counter =0;       // suffix of unique names
 
 /* ---------------------------------------------------------------------------
- * Vestavene funkce
+ * Built-in functions
  * ------------------------------------------------------------------------- */
 
 typedef enum {
@@ -62,8 +62,8 @@ static const char *builtin_names[BI_COUNT] = {
     "$floor"
 };
 
-// Kod vestavenych funkci; stejna konvence jako uzivatelske funkce.
-// toInt, strLength a chr nemaju podprogram, generuju se primo v cg_call
+// Code of built-in functions; the same convention as user-defined functions.
+// toInt, strLength and chr have no subroutine, they are generated directly in cg_call
 static const char *builtin_code[BI_COUNT] = {
     [BI_PRINT] =
         "LABEL $bi$print\n"
@@ -266,9 +266,13 @@ static const char *builtin_code[BI_COUNT] = {
 static bool builtin_used[BI_COUNT];
 
 /* ---------------------------------------------------------------------------
- * Pomocne funkce
+ * Helper functions
  * ------------------------------------------------------------------------- */
 
+/**
+ * @brief
+ * Appends a C string to the dynamic string.
+ */
 static bool append_str(dynamic_string *ds, const char *str) {
     for (; *str != '\0'; str++) {
         if (!ds_append_char(ds, *str))
@@ -277,6 +281,10 @@ static bool append_str(dynamic_string *ds, const char *str) {
     return true;
 }
 
+/**
+ * @brief
+ * Returns a newly allocated copy of the string.
+ */
 static char *str_dup(const char *s) {
     char *copy = malloc(strlen(s) + 1);
     if (copy != NULL)
@@ -284,7 +292,10 @@ static char *str_dup(const char *s) {
     return copy;
 }
 
-// Prida jeden radek (instrukci) do tela funkce, mimo funkci do hlavniho kodu
+/**
+ * @brief
+ * Adds one line (instruction) to the function body, outside of a function to the main code
+ */
 static int emit(const char *fmt, ...) {
     va_list args;
     va_start(args, fmt);
@@ -306,17 +317,29 @@ static int emit(const char *fmt, ...) {
     return ok ? OK : INT_ERROR;
 }
 
+// Performs the call and returns its code on error
 #define TRY(call) do { int res_ = (call); if (res_ != OK) return res_; } while (0)
 
+/**
+ * @brief
+ * Frees a string item of a vector.
+ */
 static void free_str_item(void *item) {
     free(*(char **)item);
 }
 
+/**
+ * @brief
+ * Frees the name of a binding.
+ */
 static void free_binding_item(void *item){
     free(((binding *)item)->name);
 }
 
-/* Creates new variable name$n of the function and makes it visible as name */
+/**
+ * @brief
+ * Creates new variable name$n of the function and makes it visible as name
+ */
 static int declare_local(const char *name, char **stored){
     int len= snprintf(NULL, 0, "%s$%d", name, var_counter);
     *stored = malloc((size_t)len + 1);
@@ -336,7 +359,10 @@ static int declare_local(const char *name, char **stored){
     return OK;
 }
 
-/* Unique name of the innermost visible variable name */
+/**
+ * @brief
+ * Unique name of the innermost visible variable name
+ */
 static const char *lookup(const char *name){
     for(size_t i = vector_size(&bindings); i > 0; i--){
         binding *b= VECTOR_AT_AS(&bindings, i - 1, binding);
@@ -346,7 +372,10 @@ static const char *lookup(const char *name){
     return NULL;
 }
 
-// Uvolni stav prave generovane funkce
+/**
+ * @brief
+ * Frees the state of the function being generated
+ */
 static void function_state_free(void) {
     vector_free_with(&locals, free_str_item);
     vector_free(&params);
@@ -360,9 +389,13 @@ static void function_state_free(void) {
 }
 
 /* ---------------------------------------------------------------------------
- * Zivotni cyklus generatoru
+ * Generator life cycle
  * ------------------------------------------------------------------------- */
 
+/**
+ * @brief
+ * Initializes the generator state.
+ */
 int cg_init(void) {
     if (!ds_init(&code))
         return INT_ERROR;
@@ -380,6 +413,10 @@ int cg_init(void) {
     return OK;
 }
 
+/**
+ * @brief
+ * Prints the program header, used built-in functions and all generated functions.
+ */
 int cg_output(FILE *out) {
     fprintf(out, ".IFJcode26\n");
     fprintf(out, "DEFVAR GF@%%trash\n");
@@ -400,6 +437,10 @@ int cg_output(FILE *out) {
     return ferror(out) ? INT_ERROR : OK;
 }
 
+/**
+ * @brief
+ * Frees all memory of the generator.
+ */
 void cg_free(void) {
     if (!initialized)
         return;
@@ -411,9 +452,13 @@ void cg_free(void) {
 }
 
 /* ---------------------------------------------------------------------------
- * Funkce
+ * Functions
  * ------------------------------------------------------------------------- */
 
+/**
+ * @brief
+ * Starts generating a function into its own body buffer.
+ */
 int cg_function_start(const char *name, bool is_main, bool returns_unit) {
     if (is_main) {
         free(main_name);
@@ -429,31 +474,39 @@ int cg_function_start(const char *name, bool is_main, bool returns_unit) {
     return OK;
 }
 
+/**
+ * @brief
+ * Declares a function parameter as a local variable.
+ */
 int cg_function_param(const char *name) {
     char *stored;
     TRY(declare_local(name, &stored));
     return vector_push(&params, &stored) ? OK : INT_ERROR;
 }
 
+/**
+ * @brief
+ * Generates the epilogue and prologue of the function and appends it to the code.
+ */
 int cg_function_end(void) {
-    // Epilog, na ktery skace i return
+    // Epilogue, return also jumps here
     TRY(emit("LABEL fn$%s$end", func_name));
     if (func_returns_unit) {
-        // explicitni Unit: vysledek tela se zahodi a vraci se ()
+        // explicit Unit: the result of the body is discarded and () is returned
         TRY(emit("POPS GF@%%trash"));
         TRY(emit("PUSHS nil@nil"));
     }
     TRY(emit("POPFRAME"));
     TRY(emit("RETURN"));
 
-    // Prolog se vsemi DEFVAR, pak bufferovane telo
+    // Prologue with all DEFVARs, then the buffered body
     in_function = false;
     TRY(emit("\nLABEL fn$%s", func_name));
     TRY(emit("CREATEFRAME"));
     TRY(emit("PUSHFRAME"));
     for (size_t i = 0; i < vector_size(&locals); i++)
         TRY(emit("DEFVAR LF@%s", *VECTOR_AT_AS(&locals, i, char *)));
-    // posledni argument je na vrcholu zasobniku
+    // the last argument is on top of the stack
     for (size_t i = vector_size(&params); i > 0; i--)
         TRY(emit("POPS LF@%s", *VECTOR_AT_AS(&params, i - 1, char *)));
     bool ok = append_str(&code, body.str);
@@ -463,6 +516,10 @@ int cg_function_end(void) {
     return ok ? OK : INT_ERROR;
 }
 
+/**
+ * @brief
+ * Generates a jump to the function epilogue, pushes () for a bare return.
+ */
 int cg_return(bool has_value) {
     if (!has_value)
         TRY(emit("PUSHS nil@nil"));
@@ -470,15 +527,22 @@ int cg_return(bool has_value) {
 }
 
 /* ---------------------------------------------------------------------------
- * Bloky
+ * Blocks
  * ------------------------------------------------------------------------- */
 
+/**
+ * @brief
+ * Remembers the visible variables at the start of a block.
+ */
 int cg_block_start(void){
     size_t mark =vector_size(&bindings);
     return vector_push(&scope_marks, &mark) ? OK : INT_ERROR;
 }
 
-/* Variables of the block stop being visible (DEFVAR stays in prolog) */
+/**
+ * @brief
+ * Variables of the block stop being visible (DEFVAR stays in prolog)
+ */
 int cg_block_end(void){
     size_t mark;
     if(!vector_pop(&scope_marks, &mark))
@@ -491,15 +555,23 @@ int cg_block_end(void){
 }
 
 /* ---------------------------------------------------------------------------
- * Promenne a prikazy
+ * Variables and statements
  * ------------------------------------------------------------------------- */
 
+/**
+ * @brief
+ * Declares a new local variable and pops its initial value into it.
+ */
 int cg_var_def(const char *name) {
     char *stored;
     TRY(declare_local(name, &stored));
     return emit("POPS LF@%s", stored);
 }
 
+/**
+ * @brief
+ * Pops the value into the innermost visible variable.
+ */
 int cg_assign(const char *name){
     const char *uniq= lookup(name);
     if(uniq == NULL)
@@ -507,6 +579,10 @@ int cg_assign(const char *name){
     return emit("POPS LF@%s", uniq);
 }
 
+/**
+ * @brief
+ * Discards the value on top of the stack.
+ */
 int cg_discard(void) {
     return emit("POPS GF@%%trash");
 }
@@ -515,7 +591,11 @@ int cg_discard(void) {
  * Expressions
  * ------------------------------------------------------------------------- */
 
-/* Taken from previous version (IFJ25), modified: PUSHS directly, no length limit */
+/**
+ * @brief
+ * Pushes a string literal with IFJcode26 escape sequences onto the stack.
+ * Taken from previous version (IFJ25), modified: PUSHS directly, no length limit
+ */
 static int push_string(const char *str){
     dynamic_string ds;
     if(!ds_init(&ds))
@@ -537,7 +617,11 @@ static int push_string(const char *str){
     return res;
 }
 
-/* Taken from previous version (IFJ25), modified: stack instructions, no null literal */
+/**
+ * @brief
+ * Pushes the value of a literal token onto the stack.
+ * Taken from previous version (IFJ25), modified: stack instructions, no null literal
+ */
 int cg_push_literal(const token *tok){
     switch(tok->type){
     case TOKEN_INT_LITERAL:
@@ -555,6 +639,10 @@ int cg_push_literal(const token *tok){
     }
 }
 
+/**
+ * @brief
+ * Pushes the value of the innermost visible variable.
+ */
 int cg_push_var(const char *name){
     const char *uniq =lookup(name);
     if(uniq == NULL)
@@ -562,15 +650,26 @@ int cg_push_var(const char *name){
     return emit("PUSHS LF@%s", uniq);
 }
 
+/**
+ * @brief
+ * Pushes the Unit value () as nil.
+ */
 int cg_push_unit(void){
     return emit("PUSHS nil@nil");
 }
 
+/**
+ * @brief
+ * Converts the value on top of the stack from Int to Double.
+ */
 int cg_int_to_double(void){
     return emit("INT2FLOATS");
 }
 
-/* CONCAT has no stack version */
+/**
+ * @brief
+ * CONCAT has no stack version
+ */
 static int concat(void){
     int res = emit("POPS GF@%%r");
     if(res == OK)
@@ -582,6 +681,10 @@ static int concat(void){
     return res;
 }
 
+/**
+ * @brief
+ * Emits the instruction followed by a negation of the result.
+ */
 static int negated(const char *instr){
     int res=emit(instr);
     if(res == OK)
@@ -589,7 +692,11 @@ static int negated(const char *instr){
     return res;
 }
 
-// Taken from previous version (IFJ25), modified: stack instructions, types known
+/**
+ * @brief
+ * Generates a binary operation, converting an Int operand to Double when needed.
+ * Taken from previous version (IFJ25), modified: stack instructions, types known
+ */
 int cg_binary_op(token_type op, data_type left, data_type right){
     int res=OK;
     if(left == DOUBLE && right == INT){
@@ -639,7 +746,10 @@ int cg_binary_op(token_type op, data_type left, data_type right){
     }
 }
 
-/* 0 - x */
+/**
+ * @brief
+ * 0 - x
+ */
 int cg_unary_minus(data_type type){
     int res = emit("POPS GF@%%r");
     if(res == OK)
@@ -651,10 +761,18 @@ int cg_unary_minus(data_type type){
     return res;
 }
 
+/**
+ * @brief
+ * Negates the Boolean value on top of the stack.
+ */
 int cg_not(void){
     return emit("NOTS");
 }
 
+/**
+ * @brief
+ * Generates the short-circuit jump that skips the right operand of && or ||.
+ */
 int cg_logic_left(token_type op, int *id){
     *id = label_counter++;
     TRY(emit("POPS GF@%%r"));
@@ -665,14 +783,22 @@ int cg_logic_left(token_type op, int *id){
     return emit("POPS GF@%%trash");
 }
 
+/**
+ * @brief
+ * Generates the label after the right operand of && or ||.
+ */
 int cg_logic_end(int id){
     return emit("LABEL $logic$%d", id);
 }
 
 /* ---------------------------------------------------------------------------
- * Volani funkci
+ * Function calls
  * ------------------------------------------------------------------------- */
 
+/**
+ * @brief
+ * Returns the index of the built-in function, otherwise -1.
+ */
 static int find_builtin(const char *name) {
     for (int i = 0; i < BI_COUNT; i++) {
         if (strcmp(builtin_names[i], name) == 0)
@@ -681,11 +807,18 @@ static int find_builtin(const char *name) {
     return -1;
 }
 
+/**
+ * @brief
+ * Returns true if name is a built-in function.
+ */
 bool cg_is_builtin(const char *name) {
     return find_builtin(name) >= 0;
 }
 
-/* toInt, chr and strLength are generated directly, no subroutine needed */
+/**
+ * @brief
+ * toInt, chr and strLength are generated directly, no subroutine needed
+ */
 int cg_call(const char *name) {
     int id =find_builtin(name);
     if(id < 0){
@@ -710,7 +843,10 @@ int cg_call(const char *name) {
     return emit("CALL $bi$%s", name);
 }
 
-/* VALMEM: member is the same as call of builtin function with one argument */
+/**
+ * @brief
+ * VALMEM: member is the same as call of builtin function with one argument
+ */
 int cg_member(const char *name, data_type recv){
     (void)recv; // toStr converts by type of value at runtime
     if(strcmp(name, "toString") == 0)
@@ -725,35 +861,58 @@ int cg_member(const char *name, data_type recv){
 }
 
 /* ---------------------------------------------------------------------------
- * Ridici struktury
+ * Control structures
  * ------------------------------------------------------------------------- */
 
+/**
+ * @brief
+ * Generates the jump to the else branch if the condition is false.
+ */
 int cg_if_start(int *id) {
     *id = label_counter++;
     TRY(emit("PUSHS bool@false"));
     return emit("JUMPIFEQS $else$%d", *id);
 }
 
-// Vola se vzdy, i kdyz vetev else chybi
+/**
+ * @brief
+ * Always called, even if the else branch is missing
+ */
 int cg_if_else(int id) {
     TRY(emit("JUMP $endif$%d", id));
     return emit("LABEL $else$%d", id);
 }
 
+/**
+ * @brief
+ * Generates the label ending the if statement.
+ */
 int cg_if_end(int id) {
     return emit("LABEL $endif$%d", id);
 }
 
+/**
+ * @brief
+ * Generates the label at the start of the loop before the condition.
+ */
 int cg_while_start(int *id) {
     *id = label_counter++;
     return emit("LABEL $while$%d", *id);
 }
 
+/**
+ * @brief
+ * Generates the jump out of the loop if the condition is false.
+ */
 int cg_while_body(int id) {
     TRY(emit("PUSHS bool@false"));
     return emit("JUMPIFEQS $endwhile$%d", id);
 }
 
+/**
+ * @brief
+ * Generates the jump back to the condition and the label ending the loop.
+ */
 int cg_while_end(int id) {
     TRY(emit("JUMP $while$%d", id));
     return emit("LABEL $endwhile$%d", id);

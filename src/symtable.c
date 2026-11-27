@@ -10,7 +10,7 @@
 #include <stdbool.h>
 #include "symtable.h"
 
-// tree stucture of the AVL tree node 
+// tree structure of the AVL tree node 
 struct node
 {
     symbol Psym;
@@ -26,7 +26,10 @@ struct symtbl
     int node_count;
 };
 
-// initialization for symtable struct
+/**
+ * @brief
+ * initialization for symtable struct
+ */
 struct symtbl* init_symtable(void)
 {
     struct symtbl *stbl = malloc(sizeof(struct symtbl)); 
@@ -39,8 +42,11 @@ struct symtbl* init_symtable(void)
     return stbl;
 }
 
-// new node creation
-static struct node* create(const symbol *symbl) // const 
+/**
+ * @brief
+ * new node creation
+ */
+static struct node* create(const symbol *symbl)
 {
     struct node *new_node = (struct node*) malloc(sizeof(struct node));
 
@@ -81,13 +87,19 @@ static struct node* create(const symbol *symbl) // const
     return new_node;
 }
 
-// find max value (used in tree_height) taken from IAL 2026/27 presentation 
+/**
+ * @brief
+ * find max value (used in height_update) taken from IAL 2026/27 presentation
+ */
 static int max (int n1, int n2)
 {
     return (n1 > n2) ? n1 : n2;
 }
 
-// return height of a node, taken from IAL 2026/27 presentation (split between height_update)
+/**
+ * @brief
+ * return height of a node, taken from IAL 2026/27 presentation (split between height_update)
+ */
 static int height(struct node *n)
 {
     if (n == NULL) return -1;
@@ -95,13 +107,19 @@ static int height(struct node *n)
     return n->height;
 }
 
-// updates the stored height of a node
+/**
+ * @brief
+ * updates the stored height of a node
+ */
 static void height_update(struct node *n)
 {
     n->height = max(height(n->left), height(n->right)) + 1; //return max height value
 }
 
-// balance factor of a node
+/**
+ * @brief
+ * balance factor of a node
+ */
 static int balance_factor(struct node *n)
 {
     int lh, rh;     // lh - left height; rh - right height
@@ -131,7 +149,10 @@ static int balance_factor(struct node *n)
     return lh - rh; // returns balance value
 }
 
-// rotating tree to the left side
+/**
+ * @brief
+ * rotating tree to the left side
+ */
 static struct node* rotate_left(struct node* root)
 {
     struct node* right_child = root->right; // new pointer for holding right sub node of root
@@ -145,7 +166,10 @@ static struct node* rotate_left(struct node* root)
     return right_child;
 }
 
-// rotating tree to the right side
+/**
+ * @brief
+ * rotating tree to the right side
+ */
 static struct node *rotate_right(struct node* root)
 {
     struct node* left_child = root->left;   // new pointer for holding left sub node of the root 
@@ -159,7 +183,10 @@ static struct node *rotate_right(struct node* root)
     return left_child;
 }
 
-// inserts node to the tree
+/**
+ * @brief
+ * inserts node to the tree
+ */
 static struct node* insert_node(struct node *root, const symbol *symbl, bool *end_state)
 {
     if (root == NULL)
@@ -224,7 +251,10 @@ static struct node* insert_node(struct node *root, const symbol *symbl, bool *en
     return root;
 }
 
-// inserts symbol inside a node
+/**
+ * @brief
+ * inserts symbol inside a node
+ */
 bool insert_symbol(struct symtbl *stbl, symbol *sym)
 {
     if (stbl == NULL || sym == NULL ||sym->name == NULL ||
@@ -241,7 +271,10 @@ bool insert_symbol(struct symtbl *stbl, symbol *sym)
     return inserted;
 }
 
-// searches for a node with specific key
+/**
+ * @brief
+ * searches for a node with specific key
+ */
 static struct node* search_node(struct node *root, const char *key)
 {
     if (root == NULL) return NULL;
@@ -263,7 +296,10 @@ static struct node* search_node(struct node *root, const char *key)
     }
 }
 
-// searches for specific symbol 
+/**
+ * @brief
+ * searches for specific symbol
+ */
 symbol* search_symbol(struct symtbl *stbl, const char *name)
 {
     if (stbl == NULL || name == NULL) return NULL;
@@ -276,7 +312,10 @@ symbol* search_symbol(struct symtbl *stbl, const char *name)
     return &temp->Psym;
 }
 
-// find the least valuable node inside the tree, taken from IAL 2025/26 presentation
+/**
+ * @brief
+ * find the least valuable node inside the tree, taken from IAL 2025/26 presentation
+ */
 static struct node *BVSmin(struct node *root)
 {
     if (root->left == NULL)
@@ -289,7 +328,10 @@ static struct node *BVSmin(struct node *root)
     }
 }
 
-// deletes one node with a specific key and send end_state back (used for specific node deletion)
+/**
+ * @brief
+ * deletes one node with a specific key and send end_state back (used for specific node deletion)
+ */
 static struct node *delete_node(struct node *root, const char *name, bool *end_state)
     {
     if (root == NULL) return NULL;
@@ -365,7 +407,10 @@ static struct node *delete_node(struct node *root, const char *name, bool *end_s
     return root;
 }
 
-// deletes a specific symbol
+/**
+ * @brief
+ * deletes a specific symbol
+ */
 bool delete_symbol(struct symtbl *stbl, const char *name)
 {
     bool deleted = false;
@@ -379,7 +424,10 @@ bool delete_symbol(struct symtbl *stbl, const char *name)
 
 }
 
-// destroys node (used for deleting whole tree) taken from IAL 2026/27 presentation 
+/**
+ * @brief
+ * destroys node (used for deleting whole tree) taken from IAL 2026/27 presentation
+ */
 static void DestroyR(struct node *node)
 {
     if (node != NULL)
@@ -392,7 +440,10 @@ static void DestroyR(struct node *node)
     }
 }
 
-// destroys symtable 
+/**
+ * @brief
+ * destroys symtable
+ */
 void kill_symtable(struct symtbl **stbl)
 {
     if (stbl == NULL || *stbl == NULL) return;

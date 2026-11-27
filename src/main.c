@@ -12,6 +12,10 @@
 
 #ifdef PRINT_TOKENS
 
+/**
+ * @brief
+ * Debug entry point that prints all tokens from stdin to stderr.
+ */
 int main(void) {
     init_scanner();
     token tok;
@@ -32,11 +36,15 @@ int main(void) {
 #include "parser.h"
 #include <stdio.h>
 
+/**
+ * @brief
+ * Compiles the program from stdin and prints IFJcode26 to stdout, returns the error code.
+ */
 int main(void) {
     int res = cg_init();
     if (res == OK)
         res = parse_program();
-    // Kod se vypise jen pri uspesnem prekladu
+    // Code is printed only after successful compilation
     if (res == OK)
         res = cg_output(stdout);
     cg_free();

@@ -74,15 +74,31 @@ typedef struct
     int indent;
 } token;
 
-/* Taken from previous version (IFJ25), modified: no parameter, no return value */
+/**
+ * @brief
+ * Initializes the scanner by reading the indentation of the first line.
+ * Taken from previous version (IFJ25), modified: no parameter, no return value
+ */
 void init_scanner(void);
 
-/* Taken from previous version (IFJ25) without changes */
+/**
+ * @brief
+ * Reads the next token from stdin, returns a code from error.h.
+ * Taken from previous version (IFJ25), modified: EOL after non-empty lines, indentation, tab check
+ */
 int get_next_token(token *tok);
 
-/* Taken from previous version (IFJ25) without changes */
+/**
+ * @brief
+ * Frees the string value of the token, if it has one.
+ * Taken from previous version (IFJ25), modified: value is a union
+ */
 void token_free(token *tok);
 
+/**
+ * @brief
+ * Prints the token with its indentation and value to stderr (debugging).
+ */
 void print_token(const token *tok);
 
 #endif
