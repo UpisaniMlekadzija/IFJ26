@@ -1,7 +1,7 @@
 /**
  * Project : IFJ26 language compiler
  *
- * @brief Function signatures
+ * @brief funkce sigratur
  * @author xsucham00
  */
 

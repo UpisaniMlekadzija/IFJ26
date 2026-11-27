@@ -1,77 +1,10 @@
 /**
  * Project : IFJ26 language compiler
  *
- * @brief Syntax analysis (recursive descent)
+ * @brief syntakticky analyzator (rekurzivni sestup
  * @author Michal Suchanek
  *
  *
- * Gramatika (zaklad + FUNEXP, PARAMLISTS, VALMEM):
- *
- *    1  <program>         -> <prolog> <func_list> EOF
- *    2  <prolog>          -> IMPORT IDENTIFIER DOT MULTIPLY EOL
- *    3  <func_list>       -> <function> <func_list>
- *    4  <func_list>       -> eps
- *    5  <function>        -> <main_annot> DEF IDENTIFIER <param_lists> <opt_type> ASSIGN <func_body>
- *    6  <main_annot>      -> AT_MAIN <opt_eol>
- *    7  <main_annot>      -> eps
- *    8  <opt_eol>         -> EOL
- *    9  <opt_eol>         -> eps
- *   10  <param_lists>     -> LPAREN <params> RPAREN <param_lists>     [PARAMLISTS]
- *   11  <param_lists>     -> eps                                      [PARAMLISTS]
- *   12  <params>          -> <param> <params_n>
- *   13  <params>          -> eps
- *   14  <params_n>        -> COMMA <params_tail>
- *   15  <params_n>        -> eps
- *   16  <params_tail>     -> <param> <params_n>
- *   17  <params_tail>     -> eps                    {RPAREN.eol_before}
- *   18  <param>           -> IDENTIFIER COLON <type>
- *   19  <type>            -> INT_TYPE
- *   20  <type>            -> DOUBLE_TYPE
- *   21  <type>            -> STRING_TYPE
- *   22  <type>            -> UNIT_TYPE
- *   23  <opt_type>        -> COLON <type>
- *   24  <opt_type>        -> eps
- *   25  <func_body>       -> EOL <block>
- *   26  <func_body>       -> <expr> EOL
- *   27  <block>           -> INDENT <stmt_line> <block_n> DEDENT
- *   28  <block_n>         -> <stmt_line> <block_n>
- *   29  <block_n>         -> eps
- *   30  <stmt_line>       -> <if>
- *   31  <stmt_line>       -> <while>
- *   32  <stmt_line>       -> <stmt> <stmt_n> EOL
- *   33  <stmt_n>          -> SEMICOLON <stmt_after_semi>
- *   34  <stmt_n>          -> eps
- *   35  <stmt_after_semi> -> <stmt> <stmt_n>
- *   36  <stmt_after_semi> -> eps
- *   37  <stmt>            -> VAL IDENTIFIER <opt_type> ASSIGN <expr>
- *   38  <stmt>            -> VAR IDENTIFIER <opt_type> ASSIGN <expr>
- *   39  <stmt>            -> RETURN <ret_val>
- *   40  <stmt>            -> IDENTIFIER <stmt_id>
- *   41  <stmt>            -> <expr_nid>
- *   42  <stmt_id>         -> ASSIGN <expr>
- *   43  <stmt_id>         -> <expr_rest>
- *   44  <ret_val>         -> <expr>
- *   45  <ret_val>         -> eps
- *   46  <if>              -> IF <expr> THEN EOL <block> ELSE EOL <block>
- *   47  <while>           -> WHILE <expr> DO EOL <block>
- *   48  <call>            -> IDENTIFIER <arg_lists>
- *   49  <arg_lists>       -> LPAREN <args> RPAREN <arg_lists_n>
- *   50  <arg_lists_n>     -> <arg_lists>                              [PARAMLISTS]
- *   51  <arg_lists_n>     -> eps
- *   52  <args>            -> <expr> <args_n>                          [FUNEXP]
- *   53  <args>            -> eps
- *   54  <args_n>          -> COMMA <args_tail>
- *   55  <args_n>          -> eps
- *   56  <args_tail>       -> <expr> <args_n>                          [FUNEXP]
- *   57  <args_tail>       -> eps                    {RPAREN.eol_before}
- *
- * <expr>, <expr_nid> a <expr_rest> jsou zpracovane PSA (psa.c).
- *
- * Prubeh: scanner cte stdin jen jednou, proto se nejdriv nacte cely proud
- * tokenu do vektoru. 1. pruchod
- * provede kompletni syntaktickou analyzu a zaregistruje signatury vsech
- * funkci. Semanticke chyby z 1. pruchodu se odlozi, aby mela syntakticka
- * chyba prednost. 2. pruchod projde tytez tokeny se semantickymi akcemi.
  */
 
 #include "parser.h"
@@ -432,7 +365,6 @@ static void finish_signature(parser_t *p, bool is_main, size_t param_count, bool
         {
             defer_error(p, SEM_ERROR_ARGS);
         }
-        // TODO (semantika): bez uvedeneho typu overit odvozeny typ Unit
         if (has_type && ret_type != UNIT)
         {
             defer_error(p, SEM_ERROR_TYPE);
@@ -630,7 +562,7 @@ static int parse_type(parser_t *p, data_type *type)
     case TOKEN_UNIT_TYPE:
         *type = UNIT;
         break;
-    case TOKEN_BOOLEAN:      
+    case TOKEN_BOOLEAN:
         *type = BOOL;
         break;
     default:
@@ -816,7 +748,7 @@ static int parse_function(parser_t *p)
     data_type ret_type;
     block_result_t res;
 
-    size_t start = p->pos; // zacatek definice (pro odvozeni navratoveho typu)
+    size_t start = p->pos;
     TRY(parse_main_annot(p, &is_main));
     TRY(expect(p, TOKEN_DEF));
     TRY(take_identifier(p, &name));
@@ -902,7 +834,7 @@ static int parse_func_list(parser_t *p)
     case TOKEN_EOF: // 4
         return OK;
     default:
-        return SYN_ERROR; // napr. INDENT = funkce odsazena na nejvyssi urovni
+        return SYN_ERROR;
     }
 }
 
@@ -1139,7 +1071,7 @@ static int parse_stmt_n(parser_t *p, block_result_t *res)
 {
     switch (p->cur->tok.type)
     {
-    case TOKEN_SEMICOLON: // 33
+    case TOKEN_SEMICOLON:   // 33
         if (res->has_value) // CODEGEN G8: za strednikem nasleduje dalsi prikaz
         {
             GEN(cg_discard());

@@ -1,29 +1,8 @@
 /**
  * Project : IFJ26 language compiler
  *
- * @brief Precedence syntax analysis of expressions
+ * @brief Precedencni syntakticka analyza (PSA)
  * @author Michal Suchanek
- *
- * PRECHODNA VERZE: zachovana precedencni tabulka, redukce, semanticke akce
- * a hlavni smycka (upravene na novy buffer tokenu). Nove je zahajeni
- * analyzy s jiz nactenym identifikatorem (<expr_rest>) - zatim prazdne.
- *
- * Pravidla (E = vyraz, cisla odpovidaji gramatika.md / pravidla.csv):
- *
- *   E1  E -> i            (IDENTIFIER, INT/FLOAT/STRING_LITERAL)
- *   E2  E -> ( )          (literal typu Unit)
- *   E3  E -> ( E )
- *   E4  E -> - E          (unarni minus)
- *   E5  E -> E op E       (op: * / + - < <= > >= == !=)
- *   E6  E -> <call>       (FUNEXP: IDENTIFIER LPAREN; <arg_lists> zpracuje
- *                          parser a vysledek se vlozi jako operand i)
- *   E7  E -> E . id       (VALMEM: postfixovy clen s nejvyssi prioritou)
- *
- * Identifikator muze s PARAMLISTS oznacovat i funkci bez seznamu parametru.
- *
- * Vsechna pravidla se redukuji ihned po rozpoznani, takze semanticke akce
- * a generovani kodu probiha bez stavby stromu. Syntaxe se kontroluje v obou
- * pruchodech, semanticke akce jen ve 2. pruchodu (parser_semantic).
  */
 
 #include "psa.h"
@@ -340,7 +319,7 @@ static int reduce(parser_t *p, vector_t *stack)
             }
             else
             {
-                GEN(cg_call(rhs[0].val.str_val)); // PARAMLISTS: funkce bez seznamu parametru
+                GEN(cg_call(rhs[0].val.str_val));
             }
         }
     }
@@ -468,7 +447,7 @@ static int apply_member(parser_t *p, vector_t *stack)
         return SYN_ERROR;
     }
     const char *member = p->cur->tok.value.str_val;
-    data_type recv = top->type; // ulozit pred member_type, ten typ prepise
+    data_type recv = top->type;
     if (parser_semantic(p))
     {
         TRY(member_type(member, recv, &top->type));
