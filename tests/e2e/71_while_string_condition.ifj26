@@ -1,0 +1,8 @@
+import ifj26.*
+
+@main def run(): Unit =
+  var s = ""
+  while s != "aaaa" do
+    s = s + "a"
+  print(s)
+  print("\n")

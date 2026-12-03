@@ -1,0 +1,10 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val a = -7
+  val q = a / 2
+  val r = a - q * 2
+  print(q)
+  print(" ")
+  print(r)
+  print("\n")

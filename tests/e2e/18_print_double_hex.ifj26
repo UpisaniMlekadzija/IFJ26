@@ -1,0 +1,24 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val a = 2.5
+  print(a)
+  print("\n")
+  val b = 1 + 0.5
+  print(b)
+  print("\n")
+  val c = 7 / 2.0
+  print(c)
+  print("\n")
+  val d: Double = 4
+  print(d)
+  print("\n")
+  val e = -1.5
+  print(e)
+  print("\n")
+  val f = 1e2
+  print(f)
+  print("\n")
+  val g = .25
+  print(g)
+  print("\n")

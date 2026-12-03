@@ -1,0 +1,13 @@
+import ifj26.*
+
+@main def run(): Unit =
+  var i = 1
+  var sum = 0
+  while i <= 10 do
+    print(i)
+    print(" ")
+    sum = sum + i
+    i = i + 1
+  print("\n")
+  print(sum)
+  print("\n")

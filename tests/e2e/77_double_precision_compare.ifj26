@@ -1,0 +1,9 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val a = 0.1 + 0.2
+  if a == 0.3 then
+    print("eq")
+  else
+    print("ne")
+  print("\n")

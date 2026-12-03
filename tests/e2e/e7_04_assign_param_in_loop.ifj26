@@ -1,0 +1,10 @@
+import ifj26.*
+
+def f(n: Int): Int =
+  while n > 0 do
+    n = n - 1
+  n
+
+@main def run(): Unit =
+  val x = f(3)
+  print(x)

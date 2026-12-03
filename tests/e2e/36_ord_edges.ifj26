@@ -1,0 +1,21 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val s = "abc"
+  val empty = ""
+  val neg = -1
+  val a = ord(s, 0)
+  print(a)
+  print(" ")
+  val b = ord(s, 2)
+  print(b)
+  print(" ")
+  val c = ord(s, 3)
+  print(c)
+  print(" ")
+  val d = ord(empty, 0)
+  print(d)
+  print(" ")
+  val e = ord(s, neg)
+  print(e)
+  print("\n")

@@ -1,0 +1,8 @@
+import ifj26.*
+
+def div(a: Int, b: Int): Int = a / b
+
+@main def run(): Unit =
+  print("pred\n")
+  val r = div(1, 0)
+  print(r)

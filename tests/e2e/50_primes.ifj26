@@ -1,0 +1,21 @@
+import ifj26.*
+
+@main def run(): Unit =
+  var n = 2
+  while n < 30 do
+    var d = 2
+    var prime = 1
+    while d * d <= n do
+      val q = n / d
+      if q * d == n then
+        prime = 0
+      else
+        ()
+      d = d + 1
+    if prime == 1 then
+      print(n)
+      print(" ")
+    else
+      ()
+    n = n + 1
+  print("\n")

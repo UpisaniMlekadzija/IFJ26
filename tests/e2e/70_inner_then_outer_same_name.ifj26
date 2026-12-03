@@ -1,0 +1,11 @@
+import ifj26.*
+
+@main def run(): Unit =
+  if 1 < 2 then
+    val k = 1
+    print(k)
+  else
+    ()
+  val k = 2
+  print(k)
+  print("\n")

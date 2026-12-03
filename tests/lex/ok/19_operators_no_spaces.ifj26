@@ -7,13 +7,25 @@ import ifj26.*
   print(c)
   if a<=b then
     print(1)
+  else
+    print(0)
   if a>=-b then
     print(2)
+  else
+    print(0)
   if a==b then
     print(3)
+  else
+    print(0)
   if a!=b then
     print(4)
+  else
+    print(0)
   if a<b then
     print(5)
+  else
+    print(0)
   if a>b then
     print(6)
+  else
+    print(0)

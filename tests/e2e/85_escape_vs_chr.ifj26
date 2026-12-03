@@ -1,0 +1,9 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val nl = chr(10)
+  if "\n" == nl then
+    print("same")
+  else
+    print("diff")
+  print("\n")

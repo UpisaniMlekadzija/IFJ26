@@ -1,0 +1,21 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val a = readInt()
+  val b = readInt()
+  val c = readInt()
+  var m = a
+  if b > m then
+    m = b
+  else
+    ()
+  if c > m then
+    m = c
+  else
+    ()
+  print(m)
+  print("\n")
+  if m > 10 then
+    print("velke\n")
+  else
+    print("male\n")

@@ -1,0 +1,8 @@
+import ifj26.*
+
+@main def run(): Unit =
+  /* a
+  b */ // jednoradkovy komentar je povoleny
+  /* c
+  d */ /* jednoradkovy blokovy taky */
+  print(1)

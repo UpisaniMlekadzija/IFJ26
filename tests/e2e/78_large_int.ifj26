@@ -1,0 +1,10 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val a = 46340
+  val b = a * a
+  print(b)
+  print("\n")
+  val c = 1_000_000 * 2_000
+  print(c)
+  print("\n")

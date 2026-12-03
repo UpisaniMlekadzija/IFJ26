@@ -1,0 +1,5 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val n = strLength(5)
+  print(n)

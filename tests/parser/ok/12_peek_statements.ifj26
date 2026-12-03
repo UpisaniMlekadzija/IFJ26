@@ -1,0 +1,15 @@
+import ifj26.*
+
+def f(a: Int): Int = a
+
+def h(): Int =
+  var x = 1
+  x = f(1)
+  f(x)
+  x + 1
+  val y = f(2)
+  return f(y)
+
+@main def run(): Unit =
+  val r = h()
+  print(r)

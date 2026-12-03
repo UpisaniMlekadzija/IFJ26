@@ -1,0 +1,21 @@
+import ifj26.*
+
+def add(a: Int, b: Int): Int = a + b
+
+def greet(name: String): Unit =
+  print("Ahoj, ")
+  print(name)
+  print("!\n")
+
+def twice(x: Int): Int =
+  val y = add(x, x)
+  y
+
+@main def run(): Unit =
+  greet("IFJ")
+  val s = add(2, 3)
+  print(s)
+  print("\n")
+  val d = twice(s)
+  print(d)
+  print("\n")

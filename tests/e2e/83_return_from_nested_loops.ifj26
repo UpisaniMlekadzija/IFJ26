@@ -1,0 +1,22 @@
+import ifj26.*
+
+def find(target: Int): Int =
+  var i = 1
+  while i < 10 do
+    var j = 1
+    while j < 10 do
+      if i * j == target then
+        return i * 10 + j
+      else
+        ()
+      j = j + 1
+    i = i + 1
+  return 0
+
+@main def run(): Unit =
+  val a = find(12)
+  print(a)
+  print(" ")
+  val b = find(97)
+  print(b)
+  print("\n")

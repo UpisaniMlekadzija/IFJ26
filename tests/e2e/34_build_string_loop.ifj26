@@ -1,0 +1,15 @@
+import ifj26.*
+
+@main def run(): Unit =
+  var s = ""
+  var i = 0
+  while i < 5 do
+    val code = 97 + i
+    val ch = chr(code)
+    s = s + ch
+    i = i + 1
+  print(s)
+  print("\n")
+  val n = strLength(s)
+  print(n)
+  print("\n")

@@ -1,0 +1,7 @@
+import ifj26.*
+
+@main def a(): Unit =
+  print(1)
+
+@main def b(): Unit =
+  print(2)

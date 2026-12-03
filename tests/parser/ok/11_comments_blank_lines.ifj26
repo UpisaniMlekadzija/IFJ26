@@ -1,0 +1,14 @@
+import ifj26.*
+
+// komentar
+
+/* blokovy
+   komentar */
+def f(): Unit =
+  // uvnitr
+
+  print(1)  // za prikazem
+
+
+@main def run(): Unit =
+  f() /* inline */

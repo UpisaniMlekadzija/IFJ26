@@ -1,0 +1,31 @@
+import ifj26.*
+
+def grade(p: Int): String =
+  if p >= 90 then
+    return "A"
+  else
+    if p >= 70 then
+      return "B"
+    else
+      if p >= 50 then
+        return "C"
+      else
+        return "F"
+
+@main def run(): Unit =
+  val p0 = readInt()
+  val g0 = grade(p0)
+  print(g0)
+  val p1 = readInt()
+  val g1 = grade(p1)
+  print(g1)
+  val p2 = readInt()
+  val g2 = grade(p2)
+  print(g2)
+  val p3 = readInt()
+  val g3 = grade(p3)
+  print(g3)
+  val p4 = readInt()
+  val g4 = grade(p4)
+  print(g4)
+  print("\n")

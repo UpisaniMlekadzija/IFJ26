@@ -1,0 +1,14 @@
+import ifj26.*
+
+@main def run(): Unit =
+  print(42)
+  print(" ")
+  val m = -7
+  print(m)
+  print(" ")
+  print("s")
+  print(" ")
+  print(())
+  print(" ")
+  print(0.5)
+  print("\n")

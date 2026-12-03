@@ -1,0 +1,7 @@
+import ifj26.*
+
+@main def run(): Unit =
+  print("a\tb\n")
+  print("back\\slash\n")
+  print("quote\"q\n")
+  print("cr\r\n")

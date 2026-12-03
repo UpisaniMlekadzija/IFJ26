@@ -277,6 +277,12 @@ T("71_spec_factorial",              # cely priklad ze zadani, kap. 2
   L(2,ID("print"),"LPAREN",ID("result"),"RPAREN"),
   L(2,ID("print"),"LPAREN",STR("\n"),"RPAREN"))
 
+T("72_line_comment_after_multiline_comment",
+  "a /* x\ny */ // c\nb\n",
+  L(0,ID("a")), L(0,ID("b")))
+T("73_multiline_comment_then_block_comment",
+  "a /* x\ny */ /* z */\nb\n",
+  L(0,ID("a")), L(0,ID("b")))
 for name,(src,exp) in tests.items():
     with open(f"{OUT}/{name}.ifj26","w",newline="\n") as f: f.write(src)
     with open(f"{OUT}/{name}.out","w",newline="\n") as f: f.write(exp)

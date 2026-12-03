@@ -1,6 +1,10 @@
 *.o
 *.exe
 /ifj26
+ifj26.scala
+.scala-build/
+.bsp/
+ic26int-linux-x86_64
 /ifj26-tokens
 .bsp/
 .scala-build/
